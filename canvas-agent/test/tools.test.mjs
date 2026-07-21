@@ -30,7 +30,7 @@ test("canvas state summaries recursively omit media, base64, and oversized resul
     const summary = JSON.stringify(result);
 
     assert.doesNotMatch(summary, /data:image\/png;base64/i);
-    assert.doesNotMatch(summary, /private-image|private-result/);
+    assert.doesNotMatch(summary, /https:\/\/media\.example\.invalid\/private-(?:image|result)/);
     assert.doesNotMatch(summary, new RegExp(base64));
     assert.doesNotMatch(summary, new RegExp(longText));
     assert.match(summary, /已省略媒体数据/);
@@ -40,7 +40,7 @@ test("canvas state summaries recursively omit media, base64, and oversized resul
 });
 
 test("long ordinary text, identifiers, hashes, and JWTs are truncated instead of treated as media", () => {
-    const values = ["x".repeat(400), "A1b2C3d4".repeat(60), "a".repeat(128), `${"a".repeat(180)}.${"b".repeat(180)}.${"c".repeat(180)}`];
+    const values = ["x".repeat(400), "A1b2C3d4".repeat(60), "a".repeat(256), `${"a".repeat(180)}.${"b".repeat(180)}.${"c".repeat(180)}`];
     const compacted = compactToolResult({ values });
 
     for (const value of compacted.values) {

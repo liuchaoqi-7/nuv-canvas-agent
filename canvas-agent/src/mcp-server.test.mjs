@@ -30,7 +30,7 @@ test("the automatically started bridge is an independent silent singleton", () =
 test("health responses identify an exact NUV Canvas Agent protocol", () => {
     assert.match(httpSource, /service: CANVAS_AGENT_SERVICE/);
     assert.match(httpSource, /protocolVersion: CANVAS_AGENT_PROTOCOL_VERSION/);
-    assert.match(mcpSource, /body\.protocolVersion === CANVAS_AGENT_PROTOCOL_VERSION/);
+    assert.match(mcpSource, /body\.protocolVersion !== CANVAS_AGENT_PROTOCOL_VERSION/);
     assert.match(mcpSource, /"x-canvas-agent-token": config\.token/);
     assert.doesNotMatch(mcpSource, /typeof body\.hasCanvas === "boolean"/);
 });
