@@ -1,0 +1,12 @@
+export type Position = { x: number; y: number };
+export type Viewport = { x: number; y: number; k: number };
+export type CanvasNodeType = "image" | "text" | "video" | "audio";
+export type CanvasNodePurpose = "generation" | "resource";
+export type CanvasMediaKind = Exclude<CanvasNodeType, "text">;
+export type CanvasNode = { id: string; purpose: CanvasNodePurpose; type: CanvasNodeType; title?: string; position: Position; width: number; height: number; metadata?: Record<string, unknown> };
+export type CanvasConnection = { id: string; fromNodeId: string; toNodeId: string };
+export type CanvasGroup = { id: string; title: string; nodeIds: string[]; childGroupIds?: string[]; parentGroupId?: string; position: Position; width: number; height: number; color?: string; collapsed?: boolean; status?: string; errorDetails?: string };
+export type CanvasAgentAttachment = { id: string; name: string; mimeType: string; kind: CanvasMediaKind; size: number };
+export type CanvasSnapshot = { projectId?: string; title?: string; nodes?: CanvasNode[]; connections?: CanvasConnection[]; groups?: CanvasGroup[]; selectedNodeIds?: string[]; selectedGroupId?: string | null; attachments?: CanvasAgentAttachment[]; viewport?: Viewport; clientId?: string };
+export type AgentEmit = (type: string, payload: unknown) => void;
+export type AgentAttachment = { id: string; name?: string; type?: string; kind: CanvasMediaKind; size?: number; dataUrl?: string };

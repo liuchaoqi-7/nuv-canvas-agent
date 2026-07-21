@@ -1,0 +1,116 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+
+const mcpSource = readFileSync(new URL("./mcp-server.ts", import.meta.url), "utf8");
+const httpSource = readFileSync(new URL("./http-server.ts", import.meta.url), "utf8");
+const agentSource = readFileSync(new URL("./agents.ts", import.meta.url), "utf8");
+const root = dirname(dirname(fileURLToPath(import.meta.url)));
+const packageJson = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+const packageVersion = packageJson.version;
+const publishWorkflow = readFileSync(join(root, "..", ".github", "workflows", "publish-canvas-agent.yml"), "utf8");
+const pluginRoot = join(root, "..", "plugins", "infinite-canvas");
+const agentReadme = readFileSync(join(root, "README.md"), "utf8");
+const pluginReadme = readFileSync(join(pluginRoot, "README.md"), "utf8");
+const openCanvasSkill = readFileSync(join(pluginRoot, "skills", "open-canvas", "SKILL.md"), "utf8");
+
+test("mcp startup ensures the local canvas bridge before stdio tools are registered", () => {
+    assert.match(mcpSource, /await ensureCanvasAgentServer\(\)/);
+    assert.match(mcpSource, /spawn\(process\.execPath/);
+});
+
+test("the automatically started bridge is an independent silent singleton", () => {
+    assert.match(mcpSource, /detached: true/);
+    assert.match(mcpSource, /stdio: "ignore"/);
+    assert.doesNotMatch(mcpSource, /process\.stdin\.once\("end"/);
+});
+
+test("health responses identify an exact NUV Canvas Agent protocol", () => {
+    assert.match(httpSource, /service: CANVAS_AGENT_SERVICE/);
+    assert.match(httpSource, /protocolVersion: CANVAS_AGENT_PROTOCOL_VERSION/);
+    assert.match(mcpSource, /body\.protocolVersion === CANVAS_AGENT_PROTOCOL_VERSION/);
+    assert.match(mcpSource, /"x-canvas-agent-token": config\.token/);
+    assert.doesNotMatch(mcpSource, /typeof body\.hasCanvas === "boolean"/);
+});
+
+test("a non-JSON health response is treated as an occupied port", () => {
+    assert.match(mcpSource, /catch \{\s*return "occupied";\s*\}/);
+});
+
+test("the browser bridge uses header authentication and an exact protocol header", () => {
+    assert.match(httpSource, /x-canvas-agent-token/);
+    assert.match(httpSource, /x-canvas-agent-protocol-version/);
+    assert.doesNotMatch(httpSource, /searchParams\.get\("token"\)/);
+});
+
+test("the first authenticated Origin is the only Origin automatically bound", () => {
+    assert.match(httpSource, /config\.origins\.length === 0/);
+    assert.doesNotMatch(httpSource, /!config\.origins\.includes\(origin\)[\s\S]{0,120}config\.origins\.push/);
+});
+
+test("state and result routes enforce protocol and current client ownership", () => {
+    const routes = httpSource.match(/app\.post\("\/canvas\/state"[\s\S]*?app\.post\("\/api\/tools"/)?.[0] || "";
+    assert.match(routes, /protocolVersion\(req\) !== CANVAS_AGENT_PROTOCOL_VERSION/g);
+    assert.match(routes, /const epoch = connectionEpoch\(req\)/g);
+    assert.match(routes, /session\.hasActiveClient\(clientId, epoch\)/g);
+    assert.match(routes, /session\.updateState\(req\.body, clientId, epoch\)/);
+    assert.match(routes, /session\.resolveResult\(req\.body, clientId, epoch\)/);
+});
+
+test("CORS and bearer authentication run before bounded JSON parsing", () => {
+    const setup = httpSource.match(/const app = express\(\);[\s\S]*?app\.get\("\/health"/)?.[0] || "";
+    assert.ok(setup.indexOf("setCors") < setup.indexOf("express.json"));
+    assert.ok(setup.indexOf("validToken") < setup.indexOf("express.json"));
+    assert.match(setup, /\["\/canvas\/state", "\/canvas\/result"\][\s\S]*express\.json\(\{ limit: MAX_CANVAS_STATE_BYTES \}\)/);
+    assert.match(httpSource, /error\.type === "entity\.too\.large"[\s\S]*413/);
+});
+
+test("only GET health bypasses Origin binding and bearer authentication", () => {
+    assert.match(httpSource, /req\.method === "GET" && url\.pathname === "\/health"/g);
+    assert.doesNotMatch(httpSource, /url\.pathname === "\/health" \|\| validToken/);
+});
+
+test("the connection epoch is exposed by hello and allowed by CORS", () => {
+    assert.match(httpSource, /x-canvas-agent-connection-epoch/);
+    assert.match(httpSource, /function connectionEpoch\(req: Request\)/);
+});
+
+test("the plugin pins its MCP command and manifest to this Canvas Agent release", () => {
+    const mcp = JSON.parse(readFileSync(join(pluginRoot, ".mcp.json"), "utf8"));
+    const manifest = JSON.parse(readFileSync(join(pluginRoot, ".codex-plugin", "plugin.json"), "utf8"));
+
+    assert.deepEqual(mcp.mcpServers["infinite-canvas"].args, ["-y", `${packageJson.name}@${packageVersion}`, "mcp"]);
+    assert.match(manifest.version, new RegExp(`^${packageVersion.replaceAll(".", "\\.")}\\+codex\\.`));
+});
+
+test("the default package test and publish workflow cover all Agent tests before publishing", () => {
+    assert.match(packageJson.scripts.test, /build/);
+    assert.match(packageJson.scripts.test, /src\/\*\.test\.mjs/);
+    assert.match(packageJson.scripts.test, /test\/\*\.test\.mjs/);
+    const testStep = publishWorkflow.indexOf("name: Test");
+    const publishStep = publishWorkflow.indexOf("name: Publish to npm");
+    assert.ok(testStep > 0 && testStep < publishStep);
+    assert.match(publishWorkflow.slice(testStep, publishStep), /run: bun run test/);
+});
+
+test("Canvas Agent MCP never injects default tool approval", () => {
+    assert.doesNotMatch(agentSource, /default_tools_approval_mode/);
+    assert.match(agentReadme, /不要为这个 MCP 配置默认自动批准/);
+});
+
+test("public plugin docs keep credentials in headers and recover old Agents by PID", () => {
+    for (const document of [agentReadme, pluginReadme]) {
+        assert.match(document, /长期 connection bearer/);
+        assert.match(document, /fragment/);
+        assert.match(document, /x-canvas-agent-token/);
+        assert.doesNotMatch(document, /\?token=/);
+    }
+    assert.match(pluginReadme, /lsof/);
+    assert.match(pluginReadme, /kill <PID>/);
+    assert.doesNotMatch(pluginReadme, /canvas-agent stop/);
+    assert.doesNotMatch(openCanvasSkill, /[?&]agentToken=/);
+    assert.match(openCanvasSkill, /#agentToken=/);
+    assert.doesNotMatch(openCanvasSkill, /一次性 token/);
+});
