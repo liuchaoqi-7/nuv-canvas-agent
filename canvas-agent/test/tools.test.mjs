@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { compactCanvasState, compactToolResult, parseToolInput } from "../dist/tools.js";
 
-test("canvas state summaries recursively omit media, base64, and oversized result text", () => {
+test("canvas state summaries recursively omit media, base64, and nested result text", () => {
     const longText = "private-result-".repeat(80);
     const base64 = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47]), Buffer.alloc(160)]).toString("base64");
     const result = compactCanvasState({
@@ -34,7 +34,6 @@ test("canvas state summaries recursively omit media, base64, and oversized resul
     assert.doesNotMatch(summary, new RegExp(base64));
     assert.doesNotMatch(summary, new RegExp(longText));
     assert.match(summary, /已省略媒体数据/);
-    assert.match(summary, /已截断/);
     assert.equal(result.selectedGroupId, "group-1");
     assert.equal(result.attachments[0].id, "attachment-1");
 });

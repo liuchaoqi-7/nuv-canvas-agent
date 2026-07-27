@@ -34,9 +34,11 @@ test("queued turns can be cancelled only by their canvas and deadline aborts act
 test("canvas cancellation is reported immediately while the switch barrier waits for active cleanup", async () => {
     const queue = new AgentTurnQueue();
     let release;
+    let reportStarted;
     const gate = new Promise((resolve) => { release = resolve; });
-    const turn = queue.schedule({ canvasId: "canvas-a", threadId: "thread-a", deadlineMs: 1000, run: async () => { await gate; } });
-    await Promise.resolve();
+    const started = new Promise((resolve) => { reportStarted = resolve; });
+    const turn = queue.schedule({ canvasId: "canvas-a", threadId: "thread-a", deadlineMs: 1000, run: async () => { reportStarted(); await gate; } });
+    await started;
     let barrierFinished = false;
     const barrier = queue.cancelCanvasAndWait("canvas-a", "画布已切换").then(() => { barrierFinished = true; });
     await assert.rejects(turn.completion, /切换/);

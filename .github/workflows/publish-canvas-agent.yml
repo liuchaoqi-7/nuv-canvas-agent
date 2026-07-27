@@ -66,9 +66,10 @@ jobs:
           test -n "$NPM_TOKEN" || { echo "NPM_TOKEN is required for Canvas Agent publishing." >&2; exit 1; }
 
       - name: Test
-        run: |
-          bun run test
-          bun audit --audit-level=high
+        run: bun run test
+
+      - name: Audit dependencies
+        run: bun audit --audit-level=high
 
       - name: Publish to npm
         run: npm publish --access public --provenance
