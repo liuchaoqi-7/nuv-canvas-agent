@@ -21,22 +21,39 @@ test("MCP rejects ambiguous writes when multiple canvas tabs are connected", () 
     assert.match(sessionSource, /检测到多个已连接画布/);
 });
 
+test("Agent turns are bound to the active canvas and tool calls are blocked during canvas handoff", () => {
+    assert.match(sessionSource, /requireActiveCanvas\(canvasId: string\)[\s\S]*?while \(this\.canvasTransition\) await this\.canvasTransition/);
+    assert.match(sessionSource, /Agent 请求与当前连接画布不匹配/);
+    assert.match(sessionSource, /if \(this\.canvasTransition\) throw new Error\("画布正在切换/);
+    assert.match(sessionSource, /beginCanvasTransition/);
+    assert.match(sessionSource, /Promise\.all\(\[previousTransition, cleanupTransition\]\)/);
+});
+
 test("state updates and tool results are bound to the current SSE connection epoch", () => {
     assert.match(sessionSource, /hasActiveClient\(clientId, connectionEpoch/);
     assert.match(sessionSource, /connectionEpoch/);
     assert.match(sessionSource, /item\.connectionEpoch !== client\.connectionEpoch/);
-    assert.match(sessionSource, /this\.pending\.set\(requestId, \{ clientId, connectionEpoch/);
+    assert.match(sessionSource, /this\.pending\.set\(requestId, \{ canvasId, clientId, connectionEpoch/);
     assert.match(sessionSource, /rejectPending/);
     assert.match(sessionSource, /sendEvent\(res, "hello", \{[^}]*connectionEpoch/);
+    assert.match(sessionSource, /requireActiveCanvasConnection\(canvasId: string, clientId: string, connectionEpoch: string\)/);
+    assert.match(sessionSource, /state\.clientId !== clientId \|\| state\.connectionEpoch !== connectionEpoch/);
 });
 
 test("successful canvas mutation results update session state before resolving the MCP call", () => {
-    assert.match(sessionSource, /type PendingRequest = \{[^}]*tool: ToolName/);
+    assert.match(sessionSource, /type PendingRequest = \{[^}]*canvasId: string[^}]*tool: ToolName/);
+    assert.match(schemaSource, /canvasResultSchema = z\.object\(\{ requestId: canvasIdSchema, canvasId: canvasIdSchema/);
     const resolver = sessionSource.match(/resolveResult\(body: unknown[\s\S]*?(?=\n\s*emitAll\()/)?.[0] || "";
+    assert.match(resolver, /item\.canvasId !== parsed\.data\.canvasId/);
     assert.match(resolver, /item\.tool === "canvas_apply_ops"/);
     assert.match(resolver, /canvasSnapshotSchema\.safeParse\(parsed\.data\.result\)/);
     assert.ok(resolver.indexOf("this.canvasState =") < resolver.indexOf("this.pending.delete"));
     assert.ok(resolver.indexOf("this.pending.delete") < resolver.indexOf("item.resolve"));
+});
+
+test("tool calls carry the authoritative canvas id captured by their pending request", () => {
+    assert.match(sessionSource, /sendEvent\(client\.response, "tool_call", \{ requestId, canvasId, name, input \}\)/);
+    assert.match(sessionSource, /this\.pending\.set\(requestId, \{ canvasId, clientId, connectionEpoch/);
 });
 
 test("canvas state has structural, collection, and serialized size limits", () => {
@@ -45,6 +62,12 @@ test("canvas state has structural, collection, and serialized size limits", () =
     assert.match(sessionSource, /MAX_CANVAS_STATE_BYTES/);
     assert.match(sessionSource, /raw = JSON\.stringify\(body\)/);
     assert.match(sessionSource, /Buffer\.byteLength\(raw, "utf8"\)/);
+});
+
+test("Agent Turn attachments use strict bounded schemas instead of HTTP type assertions", () => {
+    assert.match(schemaSource, /agentAttachmentsSchema = z\.array\(agentAttachmentSchema\)\.max\(6\)/);
+    assert.match(schemaSource, /parseAgentImageDataURL/);
+    assert.match(schemaSource, /image\\\/\(\?:gif\|jpeg\|png\|webp\)/);
 });
 
 test("run generation infers mode from the target node", () => {

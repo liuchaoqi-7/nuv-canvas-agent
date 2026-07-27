@@ -11,6 +11,7 @@ on:
 
 permissions:
   contents: read
+  id-token: write
 
 concurrency:
   group: publish-canvas-agent
@@ -24,14 +25,14 @@ jobs:
         working-directory: canvas-agent
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           registry-url: https://registry.npmjs.org
 
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version: "1.3.13"
 
@@ -40,43 +41,36 @@ jobs:
 
       - name: Check package version
         id: package
+        shell: bash
         run: |
           name=$(node -p "require('./package.json').name")
           version=$(node -p "require('./package.json').version")
-          published=$(npm view "$name@$version" version 2>/dev/null || true)
           echo "name=$name" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          if [ -n "$published" ]; then
-            echo "should_publish=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "should_publish=true" >> "$GITHUB_OUTPUT"
+          error_file="$(mktemp)"
+          trap 'rm -f "$error_file"' EXIT
+          if published=$(npm view "$name@$version" version 2>"$error_file"); then
+            echo "$name@$published is already published; increment package.json before merging Canvas Agent changes." >&2
+            exit 1
+          fi
+          if ! grep -Eq 'E404|404 Not Found' "$error_file"; then
+            cat "$error_file" >&2
+            echo "Unable to verify the npm package version; refusing to publish." >&2
+            exit 1
           fi
 
-      - name: Check npm credentials
-        id: npm
+      - name: Require npm credentials
         env:
           NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
-          if [ -n "$NPM_TOKEN" ]; then
-            echo "configured=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "configured=false" >> "$GITHUB_OUTPUT"
-          fi
+          test -n "$NPM_TOKEN" || { echo "NPM_TOKEN is required for Canvas Agent publishing." >&2; exit 1; }
 
       - name: Test
-        if: steps.package.outputs.should_publish == 'true' && steps.npm.outputs.configured == 'true'
-        run: bun run test
+        run: |
+          bun run test
+          bun audit --audit-level=high
 
       - name: Publish to npm
-        if: steps.package.outputs.should_publish == 'true' && steps.npm.outputs.configured == 'true'
-        run: npm publish --access public
+        run: npm publish --access public --provenance
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-
-      - name: Skip without npm credentials
-        if: steps.package.outputs.should_publish == 'true' && steps.npm.outputs.configured != 'true'
-        run: echo "NPM_TOKEN is not configured; skipping npm publish."
-
-      - name: Skip existing version
-        if: steps.package.outputs.should_publish != 'true'
-        run: echo "${{ steps.package.outputs.name }}@${{ steps.package.outputs.version }} already exists on npm, skipping publish."

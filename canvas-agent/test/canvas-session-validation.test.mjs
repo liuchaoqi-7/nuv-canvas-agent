@@ -82,11 +82,47 @@ test("canvas state accepts only the current SSE client and a bounded snapshot", 
     session.openEvents(new URL("http://127.0.0.1/events?clientId=owner"), owner);
     const ownerEpoch = eventData(owner, "hello").connectionEpoch;
 
-    assert.throws(() => session.updateState(snapshot(), "other", ownerEpoch), /当前画布连接不匹配/);
-    assert.throws(() => session.updateState(snapshot(), "owner", "wrong-epoch"), /当前画布连接不匹配/);
-    assert.throws(() => session.updateState({}, "owner", ownerEpoch), /画布状态格式不正确/);
-    assert.throws(() => session.updateState({ ...snapshot(), title: "x".repeat(MAX_CANVAS_STATE_BYTES) }, "owner", ownerEpoch), /画布状态过大/);
-    assert.doesNotThrow(() => session.updateState(snapshot(), "owner", ownerEpoch));
+    assert.throws(() => session.updateState(snapshot(), "other", ownerEpoch, 1), /当前画布连接不匹配/);
+    assert.throws(() => session.updateState(snapshot(), "owner", "wrong-epoch", 1), /当前画布连接不匹配/);
+    assert.throws(() => session.updateState(snapshot(), "owner", ownerEpoch, 0), /画布状态顺序号无效/);
+    assert.throws(() => session.updateState({}, "owner", ownerEpoch, 1), /画布状态格式不正确/);
+    assert.throws(() => session.updateState({ ...snapshot(), title: "x".repeat(MAX_CANVAS_STATE_BYTES) }, "owner", ownerEpoch, 1), /画布状态过大/);
+    assert.doesNotThrow(() => session.updateState(snapshot(), "owner", ownerEpoch, 1));
+    owner.emit("close");
+});
+
+test("canvas state ignores a request that arrives behind a newer sequence", async () => {
+    const session = new CanvasSession();
+    const owner = new FakeResponse();
+    session.openEvents(new URL("http://127.0.0.1/events?clientId=owner"), owner);
+    const ownerEpoch = eventData(owner, "hello").connectionEpoch;
+
+    assert.deepEqual(session.updateState({ ...snapshot(), title: "newest" }, "owner", ownerEpoch, 2), { updated: true, canvasId: "canvas-1" });
+    assert.deepEqual(session.updateState({ ...snapshot(), title: "stale" }, "owner", ownerEpoch, 1), { updated: false, canvasId: "canvas-1" });
+    assert.equal((await session.callTool("canvas_get_state", {})).title, "newest");
+    owner.emit("close");
+});
+
+test("canvas tool results share state ordering with snapshot posts", async () => {
+    const session = new CanvasSession();
+    const owner = new FakeResponse();
+    session.openEvents(new URL("http://127.0.0.1/events?clientId=owner"), owner);
+    const ownerEpoch = eventData(owner, "hello").connectionEpoch;
+    session.updateState(snapshot(), "owner", ownerEpoch, 1);
+
+    const accepted = session.callTool("canvas_create_text_node", { text: "accepted" });
+    const acceptedRequest = eventData(owner, "tool_call").requestId;
+    assert.throws(() => session.resolveResult({ requestId: acceptedRequest, canvasId: "canvas-1", result: { ...snapshot(), title: "accepted" } }, "owner", ownerEpoch), /画布状态顺序号无效/);
+    session.resolveResult({ requestId: acceptedRequest, canvasId: "canvas-1", result: { ...snapshot(), title: "accepted" } }, "owner", ownerEpoch, 2);
+    await accepted;
+    assert.equal((await session.callTool("canvas_get_state", {})).title, "accepted");
+
+    const stale = session.callTool("canvas_create_text_node", { text: "stale" });
+    const staleRequest = eventData(owner, "tool_call").requestId;
+    session.updateState({ ...snapshot(), title: "newest" }, "owner", ownerEpoch, 4);
+    session.resolveResult({ requestId: staleRequest, canvasId: "canvas-1", result: { ...snapshot(), title: "stale" } }, "owner", ownerEpoch, 3);
+    await stale;
+    assert.equal((await session.callTool("canvas_get_state", {})).title, "newest");
     owner.emit("close");
 });
 
@@ -95,18 +131,20 @@ test("replacing or disconnecting an SSE connection rejects its old pending reque
     const owner = new FakeResponse();
     session.openEvents(new URL("http://127.0.0.1/events?clientId=owner"), owner);
     const ownerEpoch = eventData(owner, "hello").connectionEpoch;
-    session.updateState(snapshot(), "owner", ownerEpoch);
+    session.updateState(snapshot(), "owner", ownerEpoch, 1);
     const replacedPending = session.callTool("canvas_create_text_node", { text: "replace" });
-    const replacedRequestId = eventData(owner, "tool_call").requestId;
+    const replacedToolCall = eventData(owner, "tool_call");
+    const replacedRequestId = replacedToolCall.requestId;
+    assert.equal(replacedToolCall.canvasId, "canvas-1");
     const replacement = new FakeResponse();
     session.openEvents(new URL("http://127.0.0.1/events?clientId=owner"), replacement);
     const replacementEpoch = eventData(replacement, "hello").connectionEpoch;
     await assert.rejects(replacedPending, /画布连接已替换/);
-    assert.throws(() => session.updateState(snapshot("late-state"), "owner", ownerEpoch), /当前画布连接不匹配/);
-    assert.throws(() => session.resolveResult({ requestId: replacedRequestId, result: { ok: true } }, "owner", ownerEpoch), /当前画布连接不匹配/);
-    assert.throws(() => session.resolveResult({ requestId: replacedRequestId, result: { ok: true } }, "owner", replacementEpoch), /不存在或已结束/);
+    assert.throws(() => session.updateState(snapshot("late-state"), "owner", ownerEpoch, 2), /当前画布连接不匹配/);
+    assert.throws(() => session.resolveResult({ requestId: replacedRequestId, canvasId: "canvas-1", result: { ok: true } }, "owner", ownerEpoch), /当前画布连接不匹配/);
+    assert.throws(() => session.resolveResult({ requestId: replacedRequestId, canvasId: "canvas-1", result: { ok: true } }, "owner", replacementEpoch), /不存在或已结束/);
 
-    session.updateState(snapshot(), "owner", replacementEpoch);
+    session.updateState(snapshot(), "owner", replacementEpoch, 1);
     const disconnectedPending = session.callTool("canvas_create_text_node", { text: "disconnect" });
     replacement.emit("close");
     await assert.rejects(disconnectedPending, /画布连接已断开/);
@@ -114,12 +152,15 @@ test("replacing or disconnecting an SSE connection rejects its old pending reque
     const reconnected = new FakeResponse();
     session.openEvents(new URL("http://127.0.0.1/events?clientId=owner"), reconnected);
     const reconnectedEpoch = eventData(reconnected, "hello").connectionEpoch;
-    session.updateState(snapshot("canvas-a"), "owner", reconnectedEpoch);
+    session.updateState(snapshot("canvas-a"), "owner", reconnectedEpoch, 1);
     const switchedPending = session.callTool("canvas_create_text_node", { text: "switch" });
-    const switchedRequestId = eventData(reconnected, "tool_call").requestId;
-    session.updateState(snapshot("canvas-b"), "owner", reconnectedEpoch);
+    const switchedToolCall = eventData(reconnected, "tool_call");
+    const switchedRequestId = switchedToolCall.requestId;
+    assert.equal(switchedToolCall.canvasId, "canvas-a");
+    assert.throws(() => session.resolveResult({ requestId: switchedRequestId, canvasId: "canvas-b", error: "wrong canvas" }, "owner", reconnectedEpoch), /不属于当前画布/);
+    session.updateState(snapshot("canvas-b"), "owner", reconnectedEpoch, 2);
     await assert.rejects(switchedPending, /画布已切换/);
-    assert.throws(() => session.resolveResult({ requestId: switchedRequestId, result: { ok: true } }, "owner", reconnectedEpoch), /不存在或已结束/);
+    assert.throws(() => session.resolveResult({ requestId: switchedRequestId, canvasId: "canvas-a", result: { ok: true } }, "owner", reconnectedEpoch), /不存在或已结束/);
     reconnected.emit("close");
 });
 

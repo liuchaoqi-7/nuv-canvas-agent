@@ -6,9 +6,10 @@ import { canvasResultSchema, canvasSnapshotSchema, type ToolName } from "./schem
 import { compactCanvasState, compactNode, compactToolResult, isToolName, nextCanvasX, parseToolInput } from "./tools.js";
 import type { CanvasAgentAttachment, CanvasGroup, CanvasNode, CanvasNodePurpose, CanvasNodeType, CanvasSnapshot } from "./types.js";
 
-type CanvasClient = { response: ServerResponse; connectionEpoch: string };
-type PendingRequest = { clientId: string; connectionEpoch: string; tool: ToolName; resolve: (value: unknown) => void; reject: (error: Error) => void };
-type OwnedCanvasSnapshot = CanvasSnapshot & { clientId: string; connectionEpoch: string };
+type CanvasClient = { response: ServerResponse; connectionEpoch: string; lastStateSequence: number };
+type PendingRequest = { canvasId: string; clientId: string; connectionEpoch: string; tool: ToolName; resolve: (value: unknown) => void; reject: (error: Error) => void };
+type OwnedCanvasSnapshot = CanvasSnapshot & { projectId: string; clientId: string; connectionEpoch: string };
+type CanvasSessionOptions = { onCanvasDisconnected?: (canvasId: string, reason: string) => void | Promise<unknown> };
 
 export const MAX_CANVAS_STATE_BYTES = 8 * 1024 * 1024;
 
@@ -16,6 +17,9 @@ export class CanvasSession {
     private clients = new Map<string, CanvasClient>();
     private pending = new Map<string, PendingRequest>();
     private canvasState: OwnedCanvasSnapshot | null = null;
+    private canvasTransition: Promise<void> | null = null;
+
+    constructor(private readonly options: CanvasSessionOptions = {}) {}
 
     health() {
         return { ok: true, hasCanvas: Boolean(this.canvasState), clients: this.clients.size };
@@ -34,10 +38,10 @@ export class CanvasSession {
         if (previous) {
             this.clients.delete(clientId);
             this.rejectPending(clientId, previous.connectionEpoch, "画布连接已替换");
-            if (this.canvasState?.clientId === clientId && this.canvasState.connectionEpoch === previous.connectionEpoch) this.canvasState = null;
+            this.releaseCanvas(clientId, previous.connectionEpoch, "画布连接已替换");
             previous.response.end();
         }
-        this.clients.set(clientId, { response: res, connectionEpoch });
+        this.clients.set(clientId, { response: res, connectionEpoch, lastStateSequence: 0 });
         sendEvent(res, "hello", { ok: true, clientId, connectionEpoch, service: CANVAS_AGENT_SERVICE, protocolVersion: CANVAS_AGENT_PROTOCOL_VERSION });
         const timer = setInterval(() => sendEvent(res, "ping", { time: Date.now() }), 15000);
         res.on("close", () => {
@@ -46,7 +50,7 @@ export class CanvasSession {
             if (current?.response === res && current.connectionEpoch === connectionEpoch) {
                 this.clients.delete(clientId);
                 this.rejectPending(clientId, connectionEpoch, "画布连接已断开");
-                if (this.canvasState?.clientId === clientId && this.canvasState.connectionEpoch === connectionEpoch) this.canvasState = null;
+                this.releaseCanvas(clientId, connectionEpoch, "画布连接已断开");
             }
         });
     }
@@ -56,9 +60,26 @@ export class CanvasSession {
         return Boolean(clientId && connectionEpoch && this.clients.size === 1 && client?.connectionEpoch === connectionEpoch);
     }
 
-    updateState(body: unknown, clientId: string, connectionEpoch: string) {
+    async requireActiveCanvas(canvasId: string) {
+        while (this.canvasTransition) await this.canvasTransition;
+        const state = this.canvasState;
+        if (!state || state.projectId !== canvasId || !this.hasActiveClient(state.clientId, state.connectionEpoch)) throw new Error("Agent 请求与当前连接画布不匹配");
+        return state;
+    }
+
+    async requireActiveCanvasConnection(canvasId: string, clientId: string, connectionEpoch: string) {
+        const state = await this.requireActiveCanvas(canvasId);
+        if (!this.hasActiveClient(clientId, connectionEpoch) || state.clientId !== clientId || state.connectionEpoch !== connectionEpoch) throw new Error("Agent 请求与当前画布连接不匹配");
+        return state;
+    }
+
+    updateState(body: unknown, clientId: string, connectionEpoch: string, stateSequence: number) {
         const client = this.activeClient(clientId, connectionEpoch);
         if (!client) throw new Error("当前画布连接不匹配");
+        if (!Number.isSafeInteger(stateSequence) || stateSequence <= 0) throw new Error("画布状态顺序号无效");
+        if (stateSequence <= client.lastStateSequence) {
+            return { updated: false, canvasId: this.canvasState?.clientId === clientId && this.canvasState.connectionEpoch === connectionEpoch ? this.canvasState.projectId : "" };
+        }
         let raw: string | undefined;
         try {
             raw = JSON.stringify(body);
@@ -69,11 +90,17 @@ export class CanvasSession {
         if (Buffer.byteLength(raw, "utf8") > MAX_CANVAS_STATE_BYTES) throw new Error("画布状态过大");
         const parsed = canvasSnapshotSchema.safeParse(body);
         if (!parsed.success) throw new Error("画布状态格式不正确");
-        if (this.canvasState?.clientId === clientId && this.canvasState.connectionEpoch === client.connectionEpoch && this.canvasState.projectId !== parsed.data.projectId) this.rejectPending(clientId, client.connectionEpoch, "画布已切换");
+        if (this.canvasState?.clientId === clientId && this.canvasState.connectionEpoch === client.connectionEpoch && this.canvasState.projectId !== parsed.data.projectId) {
+            const previousCanvasId = this.canvasState.projectId;
+            this.rejectPending(clientId, client.connectionEpoch, "画布已切换");
+            if (previousCanvasId) this.beginCanvasTransition(previousCanvasId, "画布已切换");
+        }
+        client.lastStateSequence = stateSequence;
         this.canvasState = { ...parsed.data, clientId, connectionEpoch: client.connectionEpoch } as OwnedCanvasSnapshot;
+        return { updated: true, canvasId: parsed.data.projectId };
     }
 
-    resolveResult(body: unknown, clientId: string, connectionEpoch: string) {
+    resolveResult(body: unknown, clientId: string, connectionEpoch: string, stateSequence = Number.NaN) {
         const client = this.activeClient(clientId, connectionEpoch);
         if (!client) throw new Error("当前画布连接不匹配");
         const parsed = canvasResultSchema.safeParse(body);
@@ -81,11 +108,16 @@ export class CanvasSession {
         const item = this.pending.get(parsed.data.requestId);
         if (!item) throw new Error("画布工具请求不存在或已结束");
         if (item.clientId !== clientId || item.connectionEpoch !== client.connectionEpoch) throw new Error("画布工具请求不属于当前画布连接");
+        if (item.canvasId !== parsed.data.canvasId || this.canvasState?.projectId !== item.canvasId) throw new Error("画布工具结果不属于当前画布");
         if (!parsed.data.error && item.tool === "canvas_apply_ops") {
             const state = canvasSnapshotSchema.safeParse(parsed.data.result);
             if (!state.success) throw new Error("画布工具结果缺少最新画布状态");
-            if (this.canvasState?.projectId && this.canvasState.projectId !== state.data.projectId) throw new Error("画布工具结果不属于当前画布");
-            this.canvasState = { ...state.data, clientId, connectionEpoch: client.connectionEpoch } as OwnedCanvasSnapshot;
+            if (state.data.projectId !== item.canvasId) throw new Error("画布工具结果不属于当前画布");
+            if (!Number.isSafeInteger(stateSequence) || stateSequence <= 0) throw new Error("画布状态顺序号无效");
+            if (stateSequence > client.lastStateSequence) {
+                client.lastStateSequence = stateSequence;
+                this.canvasState = { ...state.data, clientId, connectionEpoch: client.connectionEpoch } as OwnedCanvasSnapshot;
+            }
         }
         this.pending.delete(parsed.data.requestId);
         parsed.data.error ? item.reject(new Error(parsed.data.error)) : item.resolve(compactToolResult(parsed.data.result));
@@ -96,8 +128,11 @@ export class CanvasSession {
     }
 
     async callTool(name: unknown, rawInput: unknown) {
+        if (this.canvasTransition) throw new Error("画布正在切换，暂不接受工具调用");
         if (!isToolName(name)) throw new Error(`未知工具：${String(name)}`);
         if (this.clients.size > 1) throw new Error("检测到多个已连接画布，请只保留一个画布连接后重试");
+        const activeState = this.canvasState;
+        if (!activeState || !this.hasActiveClient(activeState.clientId, activeState.connectionEpoch)) throw new Error("当前没有已连接画布");
         let tool: ToolName = name;
         let input = parseToolInput(tool, rawInput) as Record<string, unknown>;
         const readTool = ["canvas_get_state", "canvas_get_selection", "canvas_export_snapshot"].includes(tool);
@@ -231,16 +266,19 @@ export class CanvasSession {
 
     private async requestCanvasTool(name: ToolName, input: Record<string, unknown>) {
         const requestId = crypto.randomUUID();
-        const clientId = this.canvasState?.clientId || this.clients.keys().next().value || "";
+        const state = this.canvasState;
+        if (!state || !this.hasActiveClient(state.clientId, state.connectionEpoch)) throw new Error("当前没有已连接画布");
+        const canvasId = state.projectId;
+        const clientId = state.clientId;
         const client = this.clients.get(clientId);
         if (!client) throw new Error("当前没有已连接画布");
-        sendEvent(client.response, "tool_call", { requestId, name, input });
+        sendEvent(client.response, "tool_call", { requestId, canvasId, name, input });
         return await new Promise((resolve, reject) => {
             const timer = setTimeout(() => {
                 this.pending.delete(requestId);
                 reject(new Error("画布操作超时"));
             }, 90000);
-            this.pending.set(requestId, { clientId, connectionEpoch: client.connectionEpoch, tool: name, resolve: (value) => (clearTimeout(timer), resolve(value)), reject: (error) => (clearTimeout(timer), reject(error)) });
+            this.pending.set(requestId, { canvasId, clientId, connectionEpoch: client.connectionEpoch, tool: name, resolve: (value) => (clearTimeout(timer), resolve(value)), reject: (error) => (clearTimeout(timer), reject(error)) });
         });
     }
 
@@ -253,6 +291,29 @@ export class CanvasSession {
             if (item.clientId !== clientId || item.connectionEpoch !== connectionEpoch) return;
             this.pending.delete(requestId);
             item.reject(new Error(message));
+        });
+    }
+
+    private releaseCanvas(clientId: string, connectionEpoch: string, reason: string) {
+        if (this.canvasState?.clientId !== clientId || this.canvasState.connectionEpoch !== connectionEpoch) return;
+        const canvasId = this.canvasState.projectId;
+        this.canvasState = null;
+        if (canvasId) this.beginCanvasTransition(canvasId, reason);
+    }
+
+    private beginCanvasTransition(canvasId: string, reason: string) {
+        let cleanup: void | Promise<unknown>;
+        try {
+            cleanup = this.options.onCanvasDisconnected?.(canvasId, reason);
+        } catch {
+            cleanup = undefined;
+        }
+        const cleanupTransition = Promise.resolve(cleanup).then(() => undefined, () => undefined);
+        const previousTransition = this.canvasTransition;
+        const transition = previousTransition ? Promise.all([previousTransition, cleanupTransition]).then(() => undefined) : cleanupTransition;
+        this.canvasTransition = transition;
+        void transition.finally(() => {
+            if (this.canvasTransition === transition) this.canvasTransition = null;
         });
     }
 }

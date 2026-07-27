@@ -6,9 +6,15 @@ const MAX_SUMMARY_ARRAY_ITEMS = 24;
 const MAX_SUMMARY_OBJECT_ENTRIES = 32;
 const MAX_SUMMARY_STRING_LENGTH = 240;
 const MEDIA_SUMMARY = "[已省略媒体数据]";
+const SENSITIVE_SUMMARY = "[已省略敏感数据]";
 const MEDIA_VALUE = /^(?:data:[^,]*,|blob:|(?:https?:)?\/\/\S+\.(?:avif|gif|jpe?g|png|svg|webp|mp3|m4a|ogg|wav|mp4|mov|webm)(?:[?#]\S*)?$)/i;
 const BASE64_VALUE = /^[a-z0-9+/_-]{128,}={0,2}$/i;
 const MEDIA_KEY = /^(?:dataurl|base64|imageurl|videourl|audiourl|mediaurl|thumbnail|thumbnailurl|preview|previewurl)$/i;
+const SENSITIVE_KEY = /(?:api[_-]?key|access[_-]?token|refresh[_-]?token|auth[_-]?token|authorization|cookie|credential|hash$|password|private[_-]?key|secret|signature|token$)/i;
+const SAFE_IDENTIFIER_KEY = /^(?:id|.*Id|.*Ids|requestId|projectId|canvasId|threadId|turnId)$/;
+const SAFE_MEDIA_TEXT_KEY = /^(?:id|.*Id|kind|type|title|name|status|mimeType|createdAt|updatedAt)$/;
+const JWT_VALUE = /^[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}$/;
+const HEX_SECRET = /^[a-f0-9]{32,}$/i;
 
 export function isToolName(name: unknown): name is ToolName {
     return typeof name === "string" && toolNames.includes(name as ToolName);
@@ -51,21 +57,28 @@ export function compactToolResult(value: unknown): unknown {
 }
 
 function compactValue(value: unknown, depth: number, key = "", mediaContext = false): unknown {
-    if (typeof value === "string") return mediaContext && isMediaProperty(key) ? MEDIA_SUMMARY : compactString(value, key);
+    if (SENSITIVE_KEY.test(key)) return SENSITIVE_SUMMARY;
+    if (typeof value === "string") return mediaContext && !SAFE_MEDIA_TEXT_KEY.test(key) ? MEDIA_SUMMARY : compactString(value, key);
     if (value == null || typeof value === "undefined" || typeof value === "number" || typeof value === "boolean") return value;
     if (depth >= MAX_SUMMARY_DEPTH) return "[已省略嵌套数据]";
-    if (Array.isArray(value)) return value.slice(0, MAX_SUMMARY_ARRAY_ITEMS).map((item) => compactValue(item, depth + 1));
+    if (Array.isArray(value)) return value.slice(0, MAX_SUMMARY_ARRAY_ITEMS).map((item) => compactValue(item, depth + 1, key, mediaContext));
     if (!isRecord(value)) return "[已省略非 JSON 数据]";
     const entries = Object.entries(value);
     const mediaRecord = mediaContext || isMediaRecord(value);
-    const result = Object.fromEntries(entries.slice(0, MAX_SUMMARY_OBJECT_ENTRIES).map(([itemKey, item]) => [itemKey, mediaRecord && isMediaProperty(itemKey) ? MEDIA_SUMMARY : compactValue(item, depth + 1, itemKey, mediaRecord && itemKey === "metadata")]));
+    const result = Object.fromEntries(entries.slice(0, MAX_SUMMARY_OBJECT_ENTRIES).map(([itemKey, item]) => [itemKey, mediaRecord && isMediaProperty(itemKey) ? MEDIA_SUMMARY : compactValue(item, depth + 1, itemKey, mediaRecord)]));
     if (entries.length > MAX_SUMMARY_OBJECT_ENTRIES) result.__summary = `已省略 ${entries.length - MAX_SUMMARY_OBJECT_ENTRIES} 个字段`;
     return result;
 }
 
 function compactString(value: string, key: string) {
     if (MEDIA_KEY.test(key) || MEDIA_VALUE.test(value) || isBase64Media(value)) return MEDIA_SUMMARY;
+    if (!SAFE_IDENTIFIER_KEY.test(key) && sensitiveString(value)) return SENSITIVE_SUMMARY;
     return value.length > MAX_SUMMARY_STRING_LENGTH ? `${value.slice(0, 120)}...（已截断，原长 ${value.length}）` : value;
+}
+
+function sensitiveString(value: string) {
+    if (JWT_VALUE.test(value) || HEX_SECRET.test(value) || /^(?:bearer\s+|sk-[A-Za-z0-9_-]{16,})/i.test(value) || /[?&](?:api[_-]?key|credential|secret|signature|token)=/i.test(value)) return true;
+    return BASE64_VALUE.test(value) && /[a-z]/i.test(value) && /\d/.test(value);
 }
 
 function isBase64Media(value: string) {

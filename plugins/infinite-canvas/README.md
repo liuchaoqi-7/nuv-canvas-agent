@@ -68,7 +68,7 @@ codex plugin marketplace add "$(pwd)"
 codex plugin add nuv-canvas@nuv-canvas-agent
 ```
 
-当前仓库协议开发版尚未发布为 npm 包时，先安装 Agent 依赖，再让本机 Codex MCP 直接指向仓库源码；路径必须替换为本机绝对路径：
+需要开发协议或排查固定 npm 包之外的问题时，可以安装 Agent 依赖，并让本机 Codex MCP 临时指向仓库源码；路径必须替换为本机绝对路径：
 
 ```bash
 npm --prefix canvas-agent install --no-package-lock
@@ -99,10 +99,10 @@ npm --prefix canvas-agent run dev
 插件固定使用与本次插件匹配的 Canvas Agent 版本；MCP 启动时会检查本机桥接，缺失时才拉起该版本的本地 Agent：
 
 ```bash
-npx -y nuv-canvas-agent@0.1.0 mcp
+npx -y nuv-canvas-agent@0.1.1 mcp
 ```
 
-Connect token 是保存在用户本机 Canvas Agent 配置中的长期 connection bearer。它会短暂出现在 Agent 启动 stdout；插件读取后自动打开画布时，也会短暂进入 Codex 任务上下文。页面只在当前内存中保存 token，跨路由时仅通过 URL fragment 传递并立即从地址栏清除；Canvas Agent 请求使用 `x-canvas-agent-token` 和 `x-canvas-agent-protocol-version: 1` header，不会把 token 放入查询参数。
+Connect token 是保存在用户本机 Canvas Agent 配置中的长期 connection bearer。它会短暂出现在 Agent 启动 stdout；插件读取后自动打开画布时，也会短暂进入 Codex 任务上下文。页面只在当前内存中保存 token，跨路由时仅通过 URL fragment 传递并立即从地址栏清除；Canvas Agent 请求使用 `x-canvas-agent-token` 和 `x-canvas-agent-protocol-version: 2` header，不会把 token 放入查询参数。
 
 ## 旧版 Agent 恢复
 
@@ -114,7 +114,11 @@ ps -p <PID> -o pid=,command=
 kill <PID>
 ```
 
-不要对 `0.1.0` 运行 `stop` 子命令；该版本不具备本次协议和安全恢复约定。
+当前 `0.1.1` 可安全停止后台 Agent：
+
+```bash
+npx -y nuv-canvas-agent@0.1.1 stop
+```
 
 ## 手动排查
 
@@ -129,9 +133,9 @@ bun run dev
 然后启动固定版本的本地 Agent：
 
 ```bash
-npx -y nuv-canvas-agent@0.1.0
+npx -y nuv-canvas-agent@0.1.1
 ```
 
-手动排查时从 Agent 启动输出读取本地地址和 token。打开画布后，在 Agent 面板填写这两项；网页会在 `x-canvas-agent-token` 和 `x-canvas-agent-protocol-version: 1` 请求头中发送它们。不要通过页面点击来新建画布；`mode=new` 会让网页自动创建具体画布。
+手动排查时从 Agent 启动输出读取本地地址和 token。打开画布后，在 Agent 面板填写这两项；网页会在 `x-canvas-agent-token` 和 `x-canvas-agent-protocol-version: 2` 请求头中发送它们。不要通过页面点击来新建画布；`mode=new` 会让网页自动创建具体画布。
 
-插件保持 `nuv-canvas-agent@0.1.0` 精确 pin，不默认自动批准 MCP 工具；插件版本和 Agent 版本必须同步发布，不使用 `latest`。
+插件保持 `nuv-canvas-agent@0.1.1` 精确 pin，不默认自动批准 MCP 工具；插件版本和 Agent 版本必须同步发布，不使用 `latest`。

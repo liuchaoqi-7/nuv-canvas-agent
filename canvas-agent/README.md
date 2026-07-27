@@ -5,7 +5,7 @@
 ## 启动
 
 ```bash
-npx -y nuv-canvas-agent@0.1.0
+npx -y nuv-canvas-agent@0.1.1
 ```
 
 本仓库开发时也可以直接运行：
@@ -50,7 +50,11 @@ ps -p <PID> -o pid=,command=
 kill <PID>
 ```
 
-不要对 `0.1.0` 使用 `stop` 子命令。
+当前 `0.1.1` 可安全停止后台 Agent：
+
+```bash
+npx -y nuv-canvas-agent@0.1.1 stop
+```
 
 ### Codex app 插件
 
@@ -67,7 +71,7 @@ codex plugin add nuv-canvas@nuv-canvas-agent
 插件默认通过 npm 启动 MCP：
 
 ```bash
-npx -y nuv-canvas-agent@0.1.0 mcp
+npx -y nuv-canvas-agent@0.1.1 mcp
 ```
 
 使用时可以直接在 Codex 里说“打开 NUV Canvas”，插件会优先启动本地 Agent，读取 Local URL 和 Connect token，然后打开画布网页地址并连接。如果自动连接失败，再检查画布网站和 Canvas Agent 是否都可用。
@@ -75,7 +79,7 @@ npx -y nuv-canvas-agent@0.1.0 mcp
 Canvas Agent 启动后，给 Codex 添加 MCP：
 
 ```bash
-codex mcp add infinite-canvas -- npx -y nuv-canvas-agent@0.1.0 mcp
+codex mcp add infinite-canvas -- npx -y nuv-canvas-agent@0.1.1 mcp
 ```
 
 本仓库开发时直接指向源码，实际使用必须替换为本机绝对路径：
@@ -153,13 +157,13 @@ Claude Code Adapter 代码暂时保留，但当前网页侧边栏只开放 Codex
 如果希望 Claude Code 也能操作画布，需要给 Claude Code 添加同一个 MCP。建议用 user scope，避免 Canvas Agent 从不同目录启动时找不到配置：
 
 ```bash
-claude mcp add --scope user --transport stdio infinite-canvas -- npx -y nuv-canvas-agent@0.1.0 mcp
+claude mcp add --scope user --transport stdio infinite-canvas -- npx -y nuv-canvas-agent@0.1.1 mcp
 ```
 
 本仓库开发时可以改成：
 
 ```bash
-claude mcp add --scope user --transport stdio infinite-canvas -- node /path/to/nuv-canvas-agent/canvas-agent/dist/index.js mcp
+claude mcp add --scope user --transport stdio infinite-canvas -- npx -y tsx /path/to/nuv-canvas-agent/canvas-agent/src/index.ts mcp
 ```
 
 Canvas Agent 调用 Claude Code 时会默认带上 `--allowedTools mcp__infinite-canvas__*`，画布写操作仍由网页侧边栏确认。

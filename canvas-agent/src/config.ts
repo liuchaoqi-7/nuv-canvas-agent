@@ -5,7 +5,7 @@ import path from "node:path";
 
 export const DEFAULT_PORT = 17371;
 export const CANVAS_AGENT_SERVICE = "infinite-canvas-agent";
-export const CANVAS_AGENT_PROTOCOL_VERSION = 1;
+export const CANVAS_AGENT_PROTOCOL_VERSION = 2;
 export const CONFIG_DIR = path.join(os.homedir(), ".infinite-canvas");
 export const CONFIG_FILE = path.join(CONFIG_DIR, "canvas-agent.json");
 export const WORKSPACE_ROOT = path.join(CONFIG_DIR, "codex-workspaces");

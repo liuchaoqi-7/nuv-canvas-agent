@@ -48,7 +48,7 @@ test("parallel MCP processes share one authenticated Canvas Agent bridge", { tim
     const secondOrigin = await fetch(`${baseURL}/api/health`, { headers: { Origin: "https://other.example", "x-canvas-agent-token": config.token } });
     assert.equal(secondOrigin.status, 403);
 
-    const queryToken = await fetch(`${baseURL}/events?token=${config.token}&clientId=query-token`, { headers: { "x-canvas-agent-protocol-version": "1" } });
+    const queryToken = await fetch(`${baseURL}/events?token=${config.token}&clientId=query-token`, { headers: { "x-canvas-agent-protocol-version": "2" } });
     assert.equal(queryToken.status, 401);
 
     const incompatible = await eventFetch(baseURL, config.token, "wrong", 999);
@@ -56,16 +56,16 @@ test("parallel MCP processes share one authenticated Canvas Agent bridge", { tim
 
     const firstAbort = new AbortController();
     aborts.push(firstAbort);
-    const first = await eventFetch(baseURL, config.token, "canvas-a", 1, { signal: firstAbort.signal });
+    const first = await eventFetch(baseURL, config.token, "canvas-a", 2, { signal: firstAbort.signal });
     assert.equal(first.status, 200);
     const firstHello = await readHello(first);
 
-    const second = await eventFetch(baseURL, config.token, "canvas-b", 1);
+    const second = await eventFetch(baseURL, config.token, "canvas-b", 2);
     assert.match(await second.text(), /connection_error/);
 
     const handoffAbort = new AbortController();
     aborts.push(handoffAbort);
-    const handoff = await eventFetch(baseURL, config.token, "canvas-a", 1, { signal: handoffAbort.signal });
+    const handoff = await eventFetch(baseURL, config.token, "canvas-a", 2, { signal: handoffAbort.signal });
     assert.equal(handoff.status, 200);
     const handoffHello = await readHello(handoff);
     assert.notEqual(handoffHello.connectionEpoch, firstHello.connectionEpoch);
@@ -85,18 +85,32 @@ test("parallel MCP processes share one authenticated Canvas Agent bridge", { tim
     assert.match((await oldEpochResult.json()).error, /当前画布连接不匹配/);
     const wrongClient = await authenticatedFetch(baseURL, config.token, "/canvas/state?clientId=canvas-b", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(snapshot) }, handoffHello.connectionEpoch);
     assert.equal(wrongClient.status, 409);
-    const malformedState = await authenticatedFetch(baseURL, config.token, "/canvas/state?clientId=canvas-a", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }, handoffHello.connectionEpoch);
+    const missingSequence = await authenticatedFetch(baseURL, config.token, "/canvas/state?clientId=canvas-a", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(snapshot) }, handoffHello.connectionEpoch);
+    assert.equal(missingSequence.status, 400);
+    const malformedState = await authenticatedFetch(baseURL, config.token, "/canvas/state?clientId=canvas-a", { method: "POST", headers: { "content-type": "application/json", "x-canvas-agent-state-sequence": "1" }, body: "{}" }, handoffHello.connectionEpoch);
     assert.equal(malformedState.status, 400);
     const oversizedBody = JSON.stringify({ ...snapshot, title: "x".repeat(8 * 1024 * 1024) });
-    const unauthorizedOversized = await fetch(`${baseURL}/canvas/state?clientId=canvas-a`, { method: "POST", headers: { "content-type": "application/json", "x-canvas-agent-token": "wrong", "x-canvas-agent-protocol-version": "1" }, body: oversizedBody });
+    const unauthorizedOversized = await fetch(`${baseURL}/canvas/state?clientId=canvas-a`, { method: "POST", headers: { "content-type": "application/json", "x-canvas-agent-token": "wrong", "x-canvas-agent-protocol-version": "2" }, body: oversizedBody });
     assert.equal(unauthorizedOversized.status, 401);
-    const oversizedState = await authenticatedFetch(baseURL, config.token, "/canvas/state?clientId=canvas-a", { method: "POST", headers: { "content-type": "application/json" }, body: oversizedBody }, handoffHello.connectionEpoch);
+    const oversizedState = await authenticatedFetch(baseURL, config.token, "/canvas/state?clientId=canvas-a", { method: "POST", headers: { "content-type": "application/json", "x-canvas-agent-state-sequence": "1" }, body: oversizedBody }, handoffHello.connectionEpoch);
     assert.equal(oversizedState.status, 413);
     await authorizedFetch(baseURL, config.token, "/canvas/state?clientId=canvas-a", {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", "x-canvas-agent-state-sequence": "1" },
         body: JSON.stringify(snapshot),
     }, handoffHello.connectionEpoch);
+    const newestState = await authorizedFetch(baseURL, config.token, "/canvas/state?clientId=canvas-a", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-canvas-agent-state-sequence": "3" },
+        body: JSON.stringify({ ...snapshot, title: "Newest Canvas" }),
+    }, handoffHello.connectionEpoch);
+    assert.equal((await newestState.json()).updated, true);
+    const staleState = await authorizedFetch(baseURL, config.token, "/canvas/state?clientId=canvas-a", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-canvas-agent-state-sequence": "2" },
+        body: JSON.stringify({ ...snapshot, title: "Stale Canvas" }),
+    }, handoffHello.connectionEpoch);
+    assert.deepEqual(await staleState.json(), { ok: true, updated: false, canvasId: "stable-canvas" });
     await delay(100);
     const state = await authorizedFetch(baseURL, config.token, "/api/tools", {
         method: "POST",
@@ -104,6 +118,12 @@ test("parallel MCP processes share one authenticated Canvas Agent bridge", { tim
         body: JSON.stringify({ name: "canvas_get_state", input: {} }),
     });
     assert.equal((await state.json()).result.projectId, "stable-canvas");
+    const stateAfterReorder = await authorizedFetch(baseURL, config.token, "/api/tools", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ name: "canvas_get_state", input: {} }),
+    });
+    assert.equal((await stateAfterReorder.json()).result.title, "Newest Canvas");
 
     const workspaceRoot = join(home, ".infinite-canvas", "codex-workspaces");
     mkdirSync(workspaceRoot, { recursive: true });
@@ -138,7 +158,7 @@ async function authorizedFetch(baseURL, token, path, init = {}, connectionEpoch 
 function authenticatedFetch(baseURL, token, path, init = {}, connectionEpoch = "") {
     const headers = new Headers(init.headers);
     headers.set("x-canvas-agent-token", token);
-    headers.set("x-canvas-agent-protocol-version", "1");
+    headers.set("x-canvas-agent-protocol-version", "2");
     if (connectionEpoch) headers.set("x-canvas-agent-connection-epoch", connectionEpoch);
     return fetch(`${baseURL}${path}`, { ...init, headers });
 }

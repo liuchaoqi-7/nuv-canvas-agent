@@ -55,8 +55,8 @@ test("state and result routes enforce protocol and current client ownership", ()
     assert.match(routes, /protocolVersion\(req\) !== CANVAS_AGENT_PROTOCOL_VERSION/g);
     assert.match(routes, /const epoch = connectionEpoch\(req\)/g);
     assert.match(routes, /session\.hasActiveClient\(clientId, epoch\)/g);
-    assert.match(routes, /session\.updateState\(req\.body, clientId, epoch\)/);
-    assert.match(routes, /session\.resolveResult\(req\.body, clientId, epoch\)/);
+    assert.match(routes, /session\.updateState\(req\.body, clientId, epoch, stateSequence\(req\)\)/);
+    assert.match(routes, /session\.resolveResult\(req\.body, clientId, epoch, stateSequence\(req\)\)/);
 });
 
 test("CORS and bearer authentication run before bounded JSON parsing", () => {
@@ -72,9 +72,11 @@ test("only GET health bypasses Origin binding and bearer authentication", () => 
     assert.doesNotMatch(httpSource, /url\.pathname === "\/health" \|\| validToken/);
 });
 
-test("the connection epoch is exposed by hello and allowed by CORS", () => {
+test("the connection epoch and state sequence are enforced and allowed by CORS", () => {
     assert.match(httpSource, /x-canvas-agent-connection-epoch/);
     assert.match(httpSource, /function connectionEpoch\(req: Request\)/);
+    assert.match(httpSource, /x-canvas-agent-state-sequence/);
+    assert.match(httpSource, /function stateSequence\(req: Request\)/);
 });
 
 test("the plugin pins its MCP command and manifest to this Canvas Agent release", () => {
@@ -95,9 +97,51 @@ test("the default package test and publish workflow cover all Agent tests before
     assert.match(publishWorkflow.slice(testStep, publishStep), /run: bun run test/);
 });
 
+test("repository start cannot execute a stale ignored Agent build", () => {
+    assert.match(packageJson.scripts.start, /^npm run build && node dist\/index\.js$/);
+});
+
 test("Canvas Agent MCP never injects default tool approval", () => {
     assert.doesNotMatch(agentSource, /default_tools_approval_mode/);
     assert.match(agentReadme, /不要为这个 MCP 配置默认自动批准/);
+});
+
+test("Codex turns are queued, cancellable, and bound to the currently connected canvas", () => {
+    assert.match(httpSource, /requireAgentCanvasConnection\(req, session, canvasId\)/);
+    assert.match(httpSource, /x-canvas-agent-client-id/);
+    assert.match(httpSource, /x-canvas-agent-connection-epoch/);
+    assert.match(httpSource, /\/agent\/codex\/turn\/:turnId\/cancel/);
+    assert.match(httpSource, /deadlineAt: turn\.deadlineAt/);
+    assert.match(agentSource, /cancelCanvasAndWait/);
+    assert.match(agentSource, /canvasId: context\.canvasId, turnId: context\.turnId/);
+});
+
+test("Codex thread operations are serialized per canvas and stale new threads are cleaned up", () => {
+    assert.match(httpSource, /new AgentThreadOperationQueue\(\)/);
+    assert.match(httpSource, /threadOperations\.run\(canvasId/);
+    assert.match(httpSource, /await requireAgentCanvasConnection\(req, session, canvasId\)/);
+    assert.match(httpSource, /cleanupCreatedThread\(config, emit/);
+    assert.match(httpSource, /archiveCodexThread\(emit, canvasId, threadId, workspacePath\)/);
+    assert.match(agentSource, /resumeCodexThread\([^)]*guard\?[\s\S]*?await guard\?\.\(\);[\s\S]*?resumeThread/);
+    assert.match(agentSource, /archiveCodexThread\([^)]*guard\?[\s\S]*?await guard\?\.\(\);[\s\S]*?archiveThread/);
+});
+
+test("Codex startup is single-flight and diagnostics do not broadcast raw app-server payloads", () => {
+    assert.match(agentSource, /codexAppStarting \|\|= CodexAppClient\.start\(emit\)/);
+    assert.match(agentSource, /client\.request\("initialize"[\s\S]*15000/);
+    assert.match(agentSource, /private request\(method: string, params: unknown, timeoutMs = 30000\)/);
+    assert.match(agentSource, /abortable\(ensureCodexThread\(app, options\), signal\)/);
+    assert.match(agentSource, /if \(!signal\.aborted\) \{\s*await this\.terminate\(\)/);
+    assert.doesNotMatch(agentSource, /child\.stderr\?\.on\("data", \(chunk\) => emit/);
+    assert.doesNotMatch(agentSource, /type: "server\.request", method, params:/);
+    assert.match(agentSource, /原始内容未广播/);
+});
+
+test("temporary image attachments use a private random directory and private files", () => {
+    assert.match(agentSource, /fs\.mkdtemp\(path\.join\(os\.tmpdir\(\), "infinite-canvas-"\)\)/);
+    assert.match(agentSource, /randomUUID\(\)/);
+    assert.match(agentSource, /mode: 0o600/);
+    assert.match(agentSource, /fs\.rm\(staged\.directory, \{ recursive: true, force: true \}\)/);
 });
 
 test("public plugin docs keep credentials in headers and recover old Agents by PID", () => {

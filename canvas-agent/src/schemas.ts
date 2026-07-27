@@ -9,6 +9,7 @@ const nodeTypeSchema = z.enum(["image", "text", "video", "audio"]);
 const nodePurposeSchema = z.enum(["generation", "resource"]);
 const mediaKindSchema = z.enum(["image", "video", "audio"]);
 const generationModeSchema = z.enum(["text", "image", "video", "audio"]);
+const maxAgentAttachmentPayloadBytes = 28 * 1024 * 1024;
 const nodePatchSchema = z.object({ title: z.string().optional(), position: positionSchema.optional(), width: dimensionSchema.optional(), height: dimensionSchema.optional() }).strict();
 const canvasIdSchema = z.string().min(1).max(256);
 const canvasGroupSchema = z
@@ -29,6 +30,27 @@ const canvasGroupSchema = z
     .strict();
 const canvasAttachmentSchema = z.object({ id: canvasIdSchema, name: z.string().max(1_000), mimeType: z.string().max(256), kind: mediaKindSchema, size: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER) }).strict();
 
+const agentAttachmentSchema = z.object({
+    id: canvasIdSchema,
+    name: z.string().max(1_000).optional(),
+    type: z.string().max(256).optional(),
+    kind: mediaKindSchema,
+    size: z.number().int().nonnegative().max(maxAgentAttachmentPayloadBytes).optional(),
+    dataUrl: z.string().max(maxAgentAttachmentPayloadBytes).optional(),
+}).strict().superRefine((attachment, context) => {
+    if (attachment.type && !attachment.type.startsWith(`${attachment.kind}/`)) context.addIssue({ code: z.ZodIssueCode.custom, message: "附件类型与内容不匹配" });
+    if (!attachment.dataUrl) return;
+    const image = parseAgentImageDataURL(attachment.dataUrl);
+    if (attachment.kind !== "image" || !image || (attachment.type && attachment.type !== image.mimeType) || (attachment.size !== undefined && attachment.size !== image.bytes)) {
+        context.addIssue({ code: z.ZodIssueCode.custom, message: "图片附件格式不正确" });
+    }
+});
+
+export const agentAttachmentsSchema = z.array(agentAttachmentSchema).max(6).refine(
+    (attachments) => attachments.reduce((total, attachment) => total + (attachment.dataUrl?.length || 0), 0) <= maxAgentAttachmentPayloadBytes,
+    "附件总大小超出限制",
+);
+
 export const canvasSnapshotSchema = z
     .object({
         projectId: canvasIdSchema,
@@ -43,7 +65,23 @@ export const canvasSnapshotSchema = z
     })
     .strict();
 
-export const canvasResultSchema = z.object({ requestId: canvasIdSchema, error: z.string().max(4_000).optional(), result: z.unknown().optional() }).strict();
+export const canvasResultSchema = z.object({ requestId: canvasIdSchema, canvasId: canvasIdSchema, error: z.string().max(4_000).optional(), result: z.unknown().optional() }).strict();
+
+function parseAgentImageDataURL(value: string) {
+    const match = value.match(/^data:(image\/(?:gif|jpeg|png|webp));base64,([A-Za-z0-9+/]+={0,2})$/);
+    if (!match || match[2].length % 4 !== 0) return null;
+    const bytes = Buffer.from(match[2], "base64");
+    if (!bytes.length || bytes.toString("base64") !== match[2]) return null;
+    const mimeType = match[1];
+    const signatureMatches = mimeType === "image/png"
+        ? bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
+        : mimeType === "image/jpeg"
+            ? bytes.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]))
+            : mimeType === "image/gif"
+                ? ["GIF87a", "GIF89a"].includes(bytes.subarray(0, 6).toString("ascii"))
+                : bytes.subarray(0, 4).toString("ascii") === "RIFF" && bytes.subarray(8, 12).toString("ascii") === "WEBP";
+    return signatureMatches ? { mimeType, bytes: bytes.byteLength } : null;
+}
 
 export const toolNames = [
     "canvas_get_state",
