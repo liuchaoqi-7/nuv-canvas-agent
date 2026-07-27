@@ -1,0 +1,20 @@
+{
+  "name": "nuv-canvas-agent",
+  "interface": {
+    "displayName": "NUV Canvas Agent"
+  },
+  "plugins": [
+    {
+      "name": "nuv-canvas",
+      "source": {
+        "source": "local",
+        "path": "./plugins/infinite-canvas"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}
