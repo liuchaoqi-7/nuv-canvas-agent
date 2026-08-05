@@ -182,7 +182,7 @@ function checkOrigin(config: CanvasAgentConfig | undefined, originInput?: string
             id: "origin",
             label: "网页 Origin",
             status: "error",
-            message: `${expectedOrigin} 与当前绑定不一致；doctor 不会自动重置安全配置`,
+            message: `${expectedOrigin} 与当前绑定不一致；doctor 只读，请通过新版插件重新打开受支持的 NUV 站点`,
             details: { requestedOrigin: expectedOrigin, boundOrigins: origins },
         };
     }

@@ -6,7 +6,8 @@ import { AGENT_PROMPT, CANVAS_AGENT_PROTOCOL_VERSION, CANVAS_AGENT_SERVICE, load
 import { toolDescriptions, toolInputSchemas, toolNames, type ToolName } from "./schemas.js";
 
 type CanvasAgentToolResponse = { ok?: boolean; result?: unknown; error?: string };
-type CanvasAgentHealth = { ok?: boolean; service?: string; protocolVersion?: number };
+type CanvasAgentHealth = { ok?: boolean; service?: string; protocolVersion?: number; version?: string };
+type CanvasAgentProbe = "compatible" | "replaceable" | "missing" | "occupied";
 
 export async function startMcpServer() {
     const config = await ensureCanvasAgentServer();
@@ -15,13 +16,30 @@ export async function startMcpServer() {
     await server.connect(new StdioServerTransport());
 }
 
-async function ensureCanvasAgentServer() {
+export async function ensureCanvasAgentServer() {
     let config = loadConfig(true);
     const probe = await probeCanvasAgent(config);
     if (probe === "compatible") return config;
     if (probe === "occupied") throw incompatibleAgentError(config.url);
+    if (probe === "replaceable") await stopCanvasAgentProcess(config);
 
     await startCanvasAgentProcess();
+    return waitForCanvasAgent();
+}
+
+export async function restartCanvasAgentServer(config: CanvasAgentConfig) {
+    const probe = await probeCanvasAgent(config);
+    if (probe === "occupied") throw incompatibleAgentError(config.url);
+    if (probe !== "missing") await stopCanvasAgentProcess(config);
+    const stopped = await probeCanvasAgent(config);
+    if (stopped === "compatible") return config;
+    if (stopped !== "missing") throw incompatibleAgentError(config.url);
+    await startCanvasAgentProcess();
+    return waitForCanvasAgent();
+}
+
+async function waitForCanvasAgent() {
+    let config = loadConfig(true);
     const deadline = Date.now() + 5000;
     while (Date.now() < deadline) {
         await new Promise((resolve) => setTimeout(resolve, 100));
@@ -33,7 +51,7 @@ async function ensureCanvasAgentServer() {
     throw new Error(`Canvas Agent 启动失败：${config.url} 在 5 秒内没有就绪`);
 }
 
-async function probeCanvasAgent(config: CanvasAgentConfig): Promise<"compatible" | "missing" | "occupied"> {
+async function probeCanvasAgent(config: CanvasAgentConfig): Promise<CanvasAgentProbe> {
     let res: Response;
     try {
         res = await fetch(`${config.url}/health`, { signal: AbortSignal.timeout(1500) });
@@ -47,13 +65,30 @@ async function probeCanvasAgent(config: CanvasAgentConfig): Promise<"compatible"
     } catch {
         return "occupied";
     }
-    if (body.service !== CANVAS_AGENT_SERVICE || body.protocolVersion !== CANVAS_AGENT_PROTOCOL_VERSION || !body.ok) return "occupied";
+    if (body.service !== CANVAS_AGENT_SERVICE || !body.ok) return "occupied";
     try {
         const authenticated = await fetch(`${config.url}/api/health`, { headers: { "x-canvas-agent-token": config.token }, signal: AbortSignal.timeout(1500) });
-        return authenticated.ok ? "compatible" : "occupied";
+        if (!authenticated.ok) return "occupied";
+        return body.protocolVersion === CANVAS_AGENT_PROTOCOL_VERSION && body.version === VERSION ? "compatible" : "replaceable";
     } catch {
         return "occupied";
     }
+}
+
+async function stopCanvasAgentProcess(config: CanvasAgentConfig) {
+    try {
+        const response = await fetch(`${config.url}/api/shutdown`, { method: "POST", headers: { "x-canvas-agent-token": config.token }, signal: AbortSignal.timeout(1500) });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    } catch (error) {
+        if (await probeCanvasAgent(config) !== "missing") throw error;
+        return;
+    }
+    const deadline = Date.now() + 3000;
+    while (Date.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        if (await probeCanvasAgent(config) === "missing") return;
+    }
+    throw new Error(`Canvas Agent 停止失败：${config.url} 仍在运行`);
 }
 
 function startCanvasAgentProcess() {
@@ -63,6 +98,7 @@ function startCanvasAgentProcess() {
         detached: true,
         stdio: "ignore",
         env: process.env,
+        windowsHide: true,
     });
     return new Promise<void>((resolve, reject) => {
         child.once("error", reject);

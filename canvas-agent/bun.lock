@@ -5,10 +5,10 @@
     "": {
       "name": "nuv-canvas-agent",
       "dependencies": {
-        "@modelcontextprotocol/sdk": "^1.12.1",
-        "@openai/codex": "^0.139.0",
-        "express": "^5.1.0",
-        "zod": "^3.25.0",
+        "@modelcontextprotocol/sdk": "1.30.0",
+        "@openai/codex": "0.139.0",
+        "express": "5.2.1",
+        "zod": "3.25.76",
       },
       "devDependencies": {
         "@types/express": "^5.0.0",

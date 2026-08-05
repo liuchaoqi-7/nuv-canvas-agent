@@ -5,6 +5,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 const mcpSource = readFileSync(new URL("./mcp-server.ts", import.meta.url), "utf8");
+const repairSource = readFileSync(new URL("./repair.ts", import.meta.url), "utf8");
 const httpSource = readFileSync(new URL("./http-server.ts", import.meta.url), "utf8");
 const agentSource = readFileSync(new URL("./agents.ts", import.meta.url), "utf8");
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -30,9 +31,27 @@ test("the automatically started bridge is an independent silent singleton", () =
 test("health responses identify an exact NUV Canvas Agent protocol", () => {
     assert.match(httpSource, /service: CANVAS_AGENT_SERVICE/);
     assert.match(httpSource, /protocolVersion: CANVAS_AGENT_PROTOCOL_VERSION/);
-    assert.match(mcpSource, /body\.protocolVersion !== CANVAS_AGENT_PROTOCOL_VERSION/);
+    assert.match(mcpSource, /body\.protocolVersion === CANVAS_AGENT_PROTOCOL_VERSION/);
+    assert.match(mcpSource, /body\.version === VERSION/);
     assert.match(mcpSource, /"x-canvas-agent-token": config\.token/);
     assert.doesNotMatch(mcpSource, /typeof body\.hasCanvas === "boolean"/);
+});
+
+test("only an authenticated old Canvas Agent can be replaced", () => {
+    assert.match(mcpSource, /return body\.protocolVersion === CANVAS_AGENT_PROTOCOL_VERSION && body\.version === VERSION \? "compatible" : "replaceable"/);
+    assert.match(mcpSource, /fetch\(`\$\{config\.url\}\/api\/health`[\s\S]*"x-canvas-agent-token": config\.token/);
+    assert.match(mcpSource, /fetch\(`\$\{config\.url\}\/api\/shutdown`[\s\S]*"x-canvas-agent-token": config\.token/);
+    assert.match(mcpSource, /if \(probe === "occupied"\) throw incompatibleAgentError/);
+});
+
+test("Origin repair is limited, preserves local identity, and restarts the authenticated Agent", () => {
+    assert.match(repairSource, /hostname === "nuvhub\.vip"/);
+    assert.match(repairSource, /\.nuvhub\\\.vip/);
+    assert.match(repairSource, /\["localhost", "127\.0\.0\.1", "\[::1\]"\]/);
+    assert.match(repairSource, /config\.origins = \[origin\]/);
+    assert.doesNotMatch(repairSource, /config\.token\s*=/);
+    assert.doesNotMatch(repairSource, /config\.canvases\s*=/);
+    assert.match(repairSource, /await restartCanvasAgentServer\(config\)/);
 });
 
 test("a non-JSON health response is treated as an occupied port", () => {
@@ -85,6 +104,13 @@ test("the plugin pins its MCP command and manifest to this Canvas Agent release"
 
     assert.deepEqual(mcp.mcpServers["infinite-canvas"].args, ["-y", `${packageJson.name}@${packageVersion}`, "mcp"]);
     assert.match(manifest.version, new RegExp(`^${packageVersion.replaceAll(".", "\\.")}\\+codex\\.`));
+});
+
+test("the default plugin flow reuses the current canvas or asks the user to choose", () => {
+    assert.match(openCanvasSkill, /先调用 `canvas_get_state`/);
+    assert.match(openCanvasSkill, /mode=choose/);
+    assert.match(openCanvasSkill, new RegExp(`${packageJson.name}@${packageVersion.replaceAll(".", "\\.")} repair --origin`));
+    assert.doesNotMatch(openCanvasSkill, /默认打开新建本地画布/);
 });
 
 test("the default package test and publish workflow cover all Agent tests before publishing", () => {
