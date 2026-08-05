@@ -48,6 +48,7 @@ npx -y nuv-canvas-agent@0.1.2 stop
 ```bash
 lsof -nP -iTCP:17371 -sTCP:LISTEN
 ps -p <PID> -o pid=,command=
+kill <PID>
 ```
 
 ## 3. 检查网页连接
