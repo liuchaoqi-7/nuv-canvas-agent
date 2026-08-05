@@ -13,7 +13,7 @@ NUV Canvas Agent is the public local bridge for connecting NUV Canvas with Codex
 Install the protocol v2 release from npm:
 
 ```bash
-npx -y nuv-canvas-agent@0.1.1
+npx -y nuv-canvas-agent@0.1.2
 ```
 
 To run from source:

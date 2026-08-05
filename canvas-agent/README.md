@@ -2,10 +2,12 @@
 
 本地 Canvas Agent 用来连接画布网页和用户电脑上的 Codex / Claude Code。本地开发时优先连接 `http://localhost:3000`，不需要先使用线上站点。
 
+运行环境要求 Node.js 18 或更高版本。
+
 ## 启动
 
 ```bash
-npx -y nuv-canvas-agent@0.1.1
+npx -y nuv-canvas-agent@0.1.2
 ```
 
 本仓库开发时也可以直接运行：
@@ -50,11 +52,21 @@ ps -p <PID> -o pid=,command=
 kill <PID>
 ```
 
-当前 `0.1.1` 可安全停止后台 Agent：
+当前 `0.1.2` 可安全停止后台 Agent：
 
 ```bash
-npx -y nuv-canvas-agent@0.1.1 stop
+npx -y nuv-canvas-agent@0.1.2 stop
 ```
+
+### 一键诊断
+
+Agent 启动或连接异常时，先运行只读诊断：
+
+```bash
+npx -y nuv-canvas-agent@0.1.2 doctor --origin https://nuvhub.vip
+```
+
+它会分别检查 Node.js、npm registry 及实际发布版本、本机配置、Agent 端口与协议、网页 Origin、画布连接、Codex CLI 和内置 app-server。诊断不会结束端口进程，也不会重建或修改安全配置。需要交给程序处理时可加 `--json`；只要存在失败项，命令就会返回非零退出状态。
 
 ### Codex app 插件
 
@@ -71,7 +83,7 @@ codex plugin add nuv-canvas@nuv-canvas-agent
 插件默认通过 npm 启动 MCP：
 
 ```bash
-npx -y nuv-canvas-agent@0.1.1 mcp
+npx -y nuv-canvas-agent@0.1.2 mcp
 ```
 
 使用时可以直接在 Codex 里说“打开 NUV Canvas”，插件会优先启动本地 Agent，读取 Local URL 和 Connect token，然后打开画布网页地址并连接。如果自动连接失败，再检查画布网站和 Canvas Agent 是否都可用。
@@ -79,7 +91,7 @@ npx -y nuv-canvas-agent@0.1.1 mcp
 Canvas Agent 启动后，给 Codex 添加 MCP：
 
 ```bash
-codex mcp add infinite-canvas -- npx -y nuv-canvas-agent@0.1.1 mcp
+codex mcp add infinite-canvas -- npx -y nuv-canvas-agent@0.1.2 mcp
 ```
 
 本仓库开发时直接指向源码，实际使用必须替换为本机绝对路径：
@@ -157,7 +169,7 @@ Claude Code Adapter 代码暂时保留，但当前网页侧边栏只开放 Codex
 如果希望 Claude Code 也能操作画布，需要给 Claude Code 添加同一个 MCP。建议用 user scope，避免 Canvas Agent 从不同目录启动时找不到配置：
 
 ```bash
-claude mcp add --scope user --transport stdio infinite-canvas -- npx -y nuv-canvas-agent@0.1.1 mcp
+claude mcp add --scope user --transport stdio infinite-canvas -- npx -y nuv-canvas-agent@0.1.2 mcp
 ```
 
 本仓库开发时可以改成：
