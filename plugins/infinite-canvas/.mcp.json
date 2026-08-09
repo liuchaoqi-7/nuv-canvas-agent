@@ -1,13 +1,13 @@
 {
   "mcpServers": {
     "infinite-canvas": {
-      "command": "npx",
-      "args": ["-y", "nuv-canvas-agent@0.1.4", "mcp"],
-      "env": {
-        "PORT": ""
-      },
-      "startup_timeout_sec": 180,
-      "tool_timeout_sec": 90
+      "type": "http",
+      "url": "https://nuvhub.vip/mcp",
+      "oauth_resource": "https://nuvhub.vip/mcp",
+      "scopes": ["canvas:read", "canvas:write"],
+      "oauth": {
+        "client_id": "nuv-codex-public"
+      }
     }
   }
 }

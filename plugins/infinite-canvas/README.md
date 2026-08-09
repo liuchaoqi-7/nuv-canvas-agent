@@ -1,21 +1,61 @@
 # NUV Canvas Codex Plugin
 
-这个插件把 NUV Canvas 的网页画布、本机 Canvas Agent 与 Codex 连接起来。使用前需要 Node.js 18 或更高版本、Codex App 能从 `PATH` 找到随 Node.js 安装的 `npx`，以及支持 `codex plugin` 命令的 Codex App/CLI。
+这个插件通过远程 OAuth MCP 把 Codex 与 NUV Canvas 云画布连接起来。普通用户不需要安装 Node.js、下载 npm 包、启动本机服务或填写连接地址。
 
-## 1. 安装插件
+## 安装和登录
 
-推荐直接添加公开 Git marketplace：
+添加公开 marketplace 并安装插件：
 
 ```bash
 codex plugin marketplace add liuchaoqi-7/nuv-canvas-agent --ref main
 codex plugin add nuv-canvas@nuv-canvas-agent
 ```
 
-安装后新建 Codex 对话，再说“打开 NUV Canvas”。插件固定使用匹配的 `nuv-canvas-agent@0.1.4`，不会跟随 `latest`。已有画布连接时直接继续操作；没有连接时打开选择页，不会默认新建画布。
+安装时按提示登录 NUV 并授权画布读取和修改权限，然后新建 Codex 对话。授权未完成或已失效时可重新登录：
 
-当前 npm 最新版是 `0.1.4`。首次运行 `npx` 需要下载 Agent 及依赖，弱网、代理或空 npm 缓存下可能明显慢于后续启动。若终端可以运行 `npx --version`，但 Codex App 无法启动 MCP，请让 Codex App 的进程也能从 `PATH` 找到同一套 Node.js / `npx`，然后完全退出并重新打开 Codex App。
+```bash
+codex mcp login infinite-canvas
+```
 
-已有用户更新时必须刷新 marketplace、移除并重新添加插件，再新建 Codex 对话：
+插件固定连接 `https://nuvhub.vip/mcp`，OAuth public client 为 `nuv-codex-public`，凭据由 Codex 管理。普通流程不需要向对话提供账号密码、浏览器会话或任何连接密钥。
+
+## 选择已有画布
+
+直接在 Codex 中说：
+
+```text
+列出我的 NUV Canvas 画布
+选择“产品方案”画布
+读取这张画布并总结节点结构
+把标题节点向右移动 120 像素
+```
+
+插件先调用 `canvas_list`，再用真实画布 ID 调用 `canvas_select`。选择结果中的 `selectionToken` 只在当前对话的后续工具调用间传递，每次 `canvas_get_state` 和 `canvas_apply_ops` 都会显式携带它，不需要用户查看或复制。
+
+名称重复时 Codex 会列出必要的空间和更新时间供用户选择。新对话、主动切换画布或选择失效后会重新列出并选择，不能沿用其他对话的选择。
+
+## 明确创建画布
+
+只有明确提出新建时才会调用 `canvas_create`：
+
+```text
+新建一张名为“秋季发布会”的个人画布
+```
+
+插件仍会先读取可访问画布，再执行明确的新建请求。列表为空、名称不存在、权限不足或选择过期都不会触发自动创建。
+
+## 当前远程能力
+
+- 列出个人和 Workspace 画布。
+- 选择已有画布或按明确请求创建画布。
+- 读取允许远程展示的节点、连线和平级 Group 结构。
+- 原子创建、更新、移动、删除和连接节点，管理平级 Group，并切换画布背景。
+
+媒体上传与替换、附件、AI 生成、节点或 Group 运行、模型参数、估价与计费、视口控制暂不属于远程 MCP 的当前范围。本地 Canvas Agent 继续提供原有网页连接和本机 Codex 能力。
+
+## 更新插件
+
+已有用户需要刷新 marketplace、重新安装插件并新建 Codex 对话：
 
 ```bash
 codex plugin marketplace upgrade nuv-canvas-agent
@@ -23,88 +63,18 @@ codex plugin remove nuv-canvas@nuv-canvas-agent
 codex plugin add nuv-canvas@nuv-canvas-agent
 ```
 
-开发本仓库时可以改用本地 marketplace：
+更新后可用下面的命令确认 `infinite-canvas` 已显示为远程 HTTP MCP，而不是本机命令：
 
 ```bash
-cd /path/to/nuv-canvas-agent
-codex plugin marketplace add "$(pwd)"
-codex plugin add nuv-canvas@nuv-canvas-agent
+codex mcp get infinite-canvas
 ```
 
-## 2. 检查 Agent 健康
+## 本地高级模式
 
-MCP 会自动探测并启动可由多个 Codex 对话复用的本机 Agent，不需要手动启动第二个进程。连接失败时运行只读诊断：
+开发 Canvas Agent、使用私有部署或需要保留本机网页桥接时，可以继续使用独立的 `nuv-canvas-agent@0.1.4`。它不再是默认插件依赖，并使用不同的 MCP 名称，避免与远程工具混淆：
 
 ```bash
-npx -y nuv-canvas-agent@0.1.4 doctor --origin https://nuvhub.vip
+codex mcp add infinite-canvas-local -- npx -y nuv-canvas-agent@0.1.4 mcp
 ```
 
-把 `--origin` 替换成实际画布站点。诊断会检查 Node.js、npm registry、配置文件、端口服务身份、版本、协议、Origin、网页连接、Codex CLI 和 app-server。它不会停止进程或重置安全配置，失败时返回非零状态；结构化输出使用 `--json`。
-
-诊断提示 Agent 未运行时，可以单独启动：
-
-```bash
-npx -y nuv-canvas-agent@0.1.4
-```
-
-需要安全停止当前配置对应的 Agent 时使用：
-
-```bash
-npx -y nuv-canvas-agent@0.1.4 stop
-```
-
-当前插件为首次 `npx` 下载保留最多 180 秒启动窗口，并在启动 MCP 时清空宿主通用 `PORT`，避免宿主应用把 Agent 错误带到业务端口。
-
-如果旧配置已经被宿主 `PORT` 写成错误端口，`0.1.4` 可修回默认端口，同时保留原 token、已授权 Origin 和 `canvases` 画布工作空间：
-
-```bash
-npx -y nuv-canvas-agent@0.1.4 repair --port 17371
-```
-
-`--port` 可以单独使用，也可以与 `--origin` 一次完成端口和站点修复；端口必须在 `1-65535`。旧错误 URL 正被宿主业务服务等未知进程占用时不会停止该进程，但仍可迁移到空闲目标；目标端口已有服务时不会停止该进程或写入新配置。切换后新 Agent 未能就绪时会恢复旧配置，并尽力恢复原本正在运行的 Agent。只修复 Origin 时没有新目标端口，因此旧 URL 被未知服务占用仍会拒绝。
-
-如果 `17371` 被旧版 Agent 或其他服务占用，先确认监听进程，只结束确认属于 Canvas Agent 的 PID：
-
-```bash
-lsof -nP -iTCP:17371 -sTCP:LISTEN
-ps -p <PID> -o pid=,command=
-kill <PID>
-```
-
-站点 Origin 与旧配置不一致时，使用受限修复命令保留 token 和画布工作空间并重绑当前 NUV 站点：
-
-```bash
-npx -y nuv-canvas-agent@0.1.4 repair --origin https://nuvhub.vip
-```
-
-## 3. 检查网页连接
-
-在 Codex 中说“打开 NUV Canvas”后，插件先尝试读取当前已连接画布；没有连接时才读取 Agent 的 Local URL 和 Connect token，并打开画布选择页。网页应依次完成本地 Agent 可访问、协议 v2 连接、当前画布状态同步。
-
-`doctor` 显示 Agent 正常但没有已连接画布时，不要重复安装 npm 包，按顺序检查：
-
-1. Chrome 142 及更高版本需要当前 HTTPS 站点的“本地网络访问”（Local Network Access）权限。到浏览器的当前站点设置中将该权限设为“允许”，再回到画布重连。
-2. 确认地址栏 Origin 与 `doctor --origin` 完全一致；切换生产、测试、代理域名或本机开发站点后运行 `repair --origin <当前 Origin>`。
-3. 关闭其他 NUV Canvas 标签页或窗口，只保留一个画布重连。本地 Agent 同一时间只接受一个活动网页客户端。
-
-Connect token 是本机配置中的长期 connection bearer。它只通过 URL fragment 短暂传给网页，页面读取后会立即从地址栏清除；后续请求使用 `x-canvas-agent-token` header。不要把 token 写入消息、日志或仓库文件。
-
-连接完成后可直接使用：
-
-```text
-读取当前画布并总结节点结构
-根据选中节点创建一组生图提示词
-把这些节点整理成一个生成流程
-```
-
-## 开发调试
-
-只有开发 Agent 源码或协议时才把 MCP 临时指向源码，路径必须替换成绝对路径：
-
-```bash
-npm --prefix canvas-agent install --no-package-lock
-codex mcp remove infinite-canvas
-codex mcp add infinite-canvas -- npx -y tsx /path/to/nuv-canvas-agent/canvas-agent/src/index.ts mcp
-```
-
-MCP 读写工具不默认自动批准，网页侧仍会在实际写入前确认。插件版本、npm 包版本和 `.mcp.json` pin 必须同步发布。
+本地 Agent 的启动、诊断、修复和连接安全说明见 npm 包 README。只有用户明确要求本机模式时才应使用 `infinite-canvas-local`；默认始终使用远程 `infinite-canvas`。
