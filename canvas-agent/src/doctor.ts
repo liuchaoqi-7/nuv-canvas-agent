@@ -3,7 +3,8 @@ import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 
-import { CANVAS_AGENT_PROTOCOL_VERSION, CANVAS_AGENT_SERVICE, CONFIG_FILE, DEFAULT_PORT, loadConfig, VERSION, type CanvasAgentConfig } from "./config.js";
+import { CANVAS_AGENT_PORT_ENV, CANVAS_AGENT_PROTOCOL_VERSION, CANVAS_AGENT_SERVICE, CONFIG_FILE, DEFAULT_PORT, loadConfig, parseCanvasAgentPort, VERSION, type CanvasAgentConfig } from "./config.js";
+import { isLoopbackPortListening } from "./local-port.js";
 
 type CheckStatus = "ok" | "warn" | "error";
 type DoctorCheck = { id: string; label: string; status: CheckStatus; message: string; details?: Record<string, unknown> };
@@ -26,16 +27,18 @@ export async function runDoctor(args: string[]) {
         return 1;
     }
 
+    const hasConfig = fs.existsSync(CONFIG_FILE);
     const checks: DoctorCheck[] = [checkNodeVersion()];
     const loaded = checkConfig();
-    checks.push(loaded.check);
+    checks.push(loaded.check, checkPortEnvironment(hasConfig ? loaded.config : undefined));
 
-    const [registryCheck, agentResult, codexChecks] = await Promise.all([
+    const [npxCheck, registryCheck, agentResult, codexChecks] = await Promise.all([
+        checkNpx(),
         checkNpmRegistry(),
         checkCanvasAgent(loaded.config),
         checkCodex(),
     ]);
-    checks.push(registryCheck, agentResult.check, checkOrigin(loaded.config, options.origin), checkCanvasConnection(agentResult.health), ...codexChecks);
+    checks.push(npxCheck, registryCheck, agentResult.check, checkOrigin(loaded.config, options.origin), checkCanvasConnection(agentResult.health), ...codexChecks);
 
     const report = doctorReport(options, checks);
     printReport(report, options.json);
@@ -49,11 +52,45 @@ function checkNodeVersion(): DoctorCheck {
         : { id: "node", label: "Node.js", status: "error", message: `${process.versions.node} 不受支持，请升级到 Node.js 18 或更高版本` };
 }
 
+function checkPortEnvironment(config?: CanvasAgentConfig): DoctorCheck {
+    const dedicatedValue = process.env[CANVAS_AGENT_PORT_ENV]?.trim();
+    const genericValue = process.env.PORT?.trim();
+    const dedicatedPort = parseCanvasAgentPort(dedicatedValue);
+    const configuredPort = parseCanvasAgentPort(config?.url.match(/:(\d+)$/)?.[1]);
+    const ignoredGeneric = genericValue ? `；通用 PORT=${genericValue} 已忽略` : "";
+    if (dedicatedValue && !dedicatedPort) {
+        return { id: "port-env", label: "Agent 端口环境", status: "error", message: `${CANVAS_AGENT_PORT_ENV} 必须是 1-65535 的端口号${ignoredGeneric}`, details: { configuredUrl: config?.url } };
+    }
+    if (dedicatedPort && configuredPort && dedicatedPort !== configuredPort) {
+        return {
+            id: "port-env",
+            label: "Agent 端口环境",
+            status: "warn",
+            message: `已有配置 ${config?.url} 优先；${CANVAS_AGENT_PORT_ENV} 只在首次创建配置时生效${ignoredGeneric}`,
+            details: { configuredUrl: config?.url, requestedPort: dedicatedPort },
+        };
+    }
+    if (dedicatedPort) {
+        return { id: "port-env", label: "Agent 端口环境", status: genericValue ? "warn" : "ok", message: `${CANVAS_AGENT_PORT_ENV}=${dedicatedPort}${config ? " 与当前配置一致" : " 将用于首次创建配置"}${ignoredGeneric}`, details: { configuredUrl: config?.url, requestedPort: dedicatedPort } };
+    }
+    return { id: "port-env", label: "Agent 端口环境", status: genericValue ? "warn" : "ok", message: `${config ? `使用配置地址 ${config.url}` : `未设置 ${CANVAS_AGENT_PORT_ENV}，首次启动将使用默认端口 ${DEFAULT_PORT}`}${ignoredGeneric}`, details: { configuredUrl: config?.url } };
+}
+
+async function checkNpx(): Promise<DoctorCheck> {
+    const command = process.platform === "win32" ? "npx.cmd" : "npx";
+    const result = await runCommand(command, ["--version"]);
+    if (!result.ok) {
+        return { id: "npx", label: "npx", status: "error", message: result.timedOut ? "npx 响应超时，请检查 Node/npm 安装" : "PATH 中未找到可用的 npx 命令，请重新安装 Node.js/npm 并重启 Codex" };
+    }
+    return { id: "npx", label: "npx", status: "ok", message: `${firstLine(result.stdout)} 可用` };
+}
+
 function checkConfig(): { check: DoctorCheck; config?: CanvasAgentConfig } {
     if (!fs.existsSync(CONFIG_FILE)) {
+        const port = parseCanvasAgentPort(process.env[CANVAS_AGENT_PORT_ENV]) || DEFAULT_PORT;
         return {
             check: { id: "config", label: "Agent 配置", status: "warn", message: `尚未创建；首次启动 Agent 时会创建 ${CONFIG_FILE}` },
-            config: { url: `http://127.0.0.1:${DEFAULT_PORT}`, token: "" },
+            config: { url: `http://127.0.0.1:${port}`, token: "" },
         };
     }
     try {
@@ -114,7 +151,10 @@ async function checkCanvasAgent(config?: CanvasAgentConfig): Promise<{ check: Do
     try {
         response = await fetch(`${url}/health`, { signal: AbortSignal.timeout(2000) });
     } catch {
-        return { check: { id: "agent", label: "本地 Agent", status: "error", message: `${url} 未运行或无法访问，请先启动 Canvas Agent`, details: { url } } };
+        if (await isLoopbackPortListening(url)) {
+            return { check: { id: "agent", label: "本地 Agent", status: "error", message: `${url} 端口存在监听进程，但 Canvas Agent 健康检查无法访问；按未知占用处理且不会自动停止`, details: { url, portListening: true } } };
+        }
+        return { check: { id: "agent", label: "本地 Agent", status: "error", message: `${url} 未运行，请先启动 Canvas Agent`, details: { url, portListening: false } } };
     }
     let health: CanvasAgentHealth;
     try {
@@ -280,7 +320,7 @@ function printReport(report: ReturnType<typeof doctorReport>, json: boolean) {
 }
 
 function printHelp() {
-    console.log(`用法：nuv-canvas-agent doctor [--origin <网页地址>] [--json]\n\n只读检查 Node.js、npm registry、本地配置、Agent 服务与端口、网页 Origin、画布连接和 Codex app-server。`);
+    console.log(`用法：nuv-canvas-agent doctor [--origin <网页地址>] [--json]\n\n只读检查 Node.js、npx/PATH、npm registry、专用端口环境、本地配置、Agent 服务、网页 Origin、画布连接和 Codex app-server。`);
 }
 
 function validOrigins(config?: CanvasAgentConfig) {

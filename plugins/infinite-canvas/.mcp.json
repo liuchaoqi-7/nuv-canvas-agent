@@ -2,8 +2,11 @@
   "mcpServers": {
     "infinite-canvas": {
       "command": "npx",
-      "args": ["-y", "nuv-canvas-agent@0.1.3", "mcp"],
-      "startup_timeout_sec": 60,
+      "args": ["-y", "nuv-canvas-agent@0.1.4", "mcp"],
+      "env": {
+        "PORT": ""
+      },
+      "startup_timeout_sec": 180,
       "tool_timeout_sec": 90
     }
   }

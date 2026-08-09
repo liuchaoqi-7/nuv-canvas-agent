@@ -6,6 +6,8 @@ import { fileURLToPath } from "node:url";
 
 const mcpSource = readFileSync(new URL("./mcp-server.ts", import.meta.url), "utf8");
 const repairSource = readFileSync(new URL("./repair.ts", import.meta.url), "utf8");
+const doctorSource = readFileSync(new URL("./doctor.ts", import.meta.url), "utf8");
+const localPortSource = readFileSync(new URL("./local-port.ts", import.meta.url), "utf8");
 const httpSource = readFileSync(new URL("./http-server.ts", import.meta.url), "utf8");
 const agentSource = readFileSync(new URL("./agents.ts", import.meta.url), "utf8");
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -25,7 +27,19 @@ test("mcp startup ensures the local canvas bridge before stdio tools are registe
 test("the automatically started bridge is an independent silent singleton", () => {
     assert.match(mcpSource, /detached: true/);
     assert.match(mcpSource, /stdio: "ignore"/);
+    assert.match(mcpSource, /delete env\.PORT/);
+    assert.doesNotMatch(httpSource, /process\.env\.PORT/);
     assert.doesNotMatch(mcpSource, /process\.stdin\.once\("end"/);
+});
+
+test("bridge startup waits for a bounded window and reports early exits or occupied ports", () => {
+    assert.match(mcpSource, /CANVAS_AGENT_START_TIMEOUT_MS = 30_000/);
+    assert.match(mcpSource, /CANVAS_AGENT_PEER_START_GRACE_MS = 5_000/);
+    assert.match(mcpSource, /started\.exited/);
+    assert.match(mcpSource, /peerProbe === "compatible"/);
+    assert.match(mcpSource, /子进程提前退出/);
+    assert.match(mcpSource, /isLoopbackPortListening/);
+    assert.match(mcpSource, /terminateStartedCanvasAgent[\s\S]*started\.child\.kill\(\)[\s\S]*started\.exited[\s\S]*SIGKILL/);
 });
 
 test("health responses identify an exact NUV Canvas Agent protocol", () => {
@@ -44,14 +58,37 @@ test("only an authenticated old Canvas Agent can be replaced", () => {
     assert.match(mcpSource, /if \(probe === "occupied"\) throw incompatibleAgentError/);
 });
 
-test("Origin repair is limited, preserves local identity, and restarts the authenticated Agent", () => {
+test("repair limits Origins, accepts an explicit port, and preserves local identity", () => {
     assert.match(repairSource, /hostname === "nuvhub\.vip"/);
     assert.match(repairSource, /\.nuvhub\\\.vip/);
     assert.match(repairSource, /\["localhost", "127\.0\.0\.1", "\[::1\]"\]/);
-    assert.match(repairSource, /config\.origins = \[origin\]/);
+    assert.match(repairSource, /--origin <NUV Canvas origin>.*--port <1-65535>/);
+    assert.match(repairSource, /parseCanvasAgentPort\(value\)/);
+    assert.match(repairSource, /`\$\{url\.protocol\}\/\/\$\{url\.hostname\}:\$\{port\}`/);
+    assert.match(repairSource, /const nextConfig = \{ \.\.\.config \}/);
+    assert.match(repairSource, /nextConfig\.origins = \[origin!\]/);
+    assert.match(repairSource, /nextConfig\.url = nextUrl/);
     assert.doesNotMatch(repairSource, /config\.token\s*=/);
     assert.doesNotMatch(repairSource, /config\.canvases\s*=/);
-    assert.match(repairSource, /await restartCanvasAgentServer\(config\)/);
+    assert.match(repairSource, /await reconfigureCanvasAgentServer\(config, nextConfig\)/);
+    assert.match(agentReadme, new RegExp(`## ${packageVersion.replaceAll(".", "\\.")}[\\s\\S]*repair[\\s\\S]*--port <1-65535>`));
+});
+
+test("port repair checks the destination before saving and only stops authenticated Agents", () => {
+    const relocation = mcpSource.match(/export async function reconfigureCanvasAgentServer[\s\S]*?\n}\n\nasync function waitForCanvasAgent/)?.[0] || "";
+    assert.ok(relocation.indexOf("probeCanvasAgent(nextConfig)") < relocation.indexOf("stopCanvasAgentProcess(currentConfig)"));
+    assert.ok(relocation.indexOf("stopCanvasAgentProcess(currentConfig)") < relocation.indexOf("saveConfig(nextConfig)"));
+    assert.match(relocation, /!moving && currentProbe === "occupied"[\s\S]*throw incompatibleAgentError/);
+    assert.match(relocation, /currentProbe === "compatible" \|\| currentProbe === "replaceable"/);
+    assert.match(relocation, /restoreCanvasAgentServer/);
+    assert.match(mcpSource, /nextProbe === "compatible" \|\| nextProbe === "replaceable"/);
+});
+
+test("doctor distinguishes a closed port from an unknown bounded TCP listener", () => {
+    assert.match(doctorSource, /await isLoopbackPortListening\(url\)/);
+    assert.match(doctorSource, /端口存在监听进程[\s\S]*按未知占用处理且不会自动停止/);
+    assert.match(doctorSource, /portListening: false/);
+    assert.match(localPortSource, /socket\.setTimeout\(timeoutMs/);
 });
 
 test("a non-JSON health response is treated as an occupied port", () => {
@@ -110,6 +147,9 @@ test("the default plugin flow reuses the current canvas or asks the user to choo
     assert.match(openCanvasSkill, /先调用 `canvas_get_state`/);
     assert.match(openCanvasSkill, /mode=choose/);
     assert.match(openCanvasSkill, new RegExp(`${packageJson.name}@${packageVersion.replaceAll(".", "\\.")} repair --origin`));
+    assert.match(openCanvasSkill, /node --version/);
+    assert.match(openCanvasSkill, new RegExp(`${packageJson.name}@${packageVersion.replaceAll(".", "\\.")} doctor --origin`));
+    assert.match(openCanvasSkill, /完全退出并重新打开 Codex App/);
     assert.doesNotMatch(openCanvasSkill, /默认打开新建本地画布/);
 });
 
@@ -161,6 +201,7 @@ test("Codex startup is single-flight and diagnostics do not broadcast raw app-se
     assert.doesNotMatch(agentSource, /child\.stderr\?\.on\("data", \(chunk\) => emit/);
     assert.doesNotMatch(agentSource, /type: "server\.request", method, params:/);
     assert.match(agentSource, /原始内容未广播/);
+    assert.match(agentSource, /startup_timeout_sec: 45/);
 });
 
 test("temporary image attachments use a private random directory and private files", () => {

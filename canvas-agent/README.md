@@ -2,13 +2,15 @@
 
 本地 Canvas Agent 用来连接画布网页和用户电脑上的 Codex / Claude Code。本地开发时优先连接 `http://localhost:3000`，不需要先使用线上站点。
 
-运行环境要求 Node.js 18 或更高版本。
+运行环境要求 Node.js 18 或更高版本，并确保启动 Codex App 的进程能从 `PATH` 找到随 Node.js 安装的 `npx`。
 
 ## 启动
 
 ```bash
-npx -y nuv-canvas-agent@0.1.3
+npx -y nuv-canvas-agent@0.1.4
 ```
+
+当前 npm 最新版是 `0.1.4`。首次运行 `npx` 会下载 Agent 及依赖，弱网、代理或空 npm 缓存下可能明显慢于后续启动；终端先用 `node --version` 和 `npx --version` 确认运行环境。若终端可以运行但 Codex App 无法启动 MCP，请让 App 进程也能读取同一套 Node.js / `npx` 的 `PATH`，然后完全退出并重新打开 Codex App。
 
 本仓库开发时也可以直接运行：
 
@@ -32,6 +34,11 @@ Connect token 是保存在 `~/.infinite-canvas/canvas-agent.json` 中的长期 c
 
 Canvas Agent 默认只监听 `127.0.0.1`。网页第一次带正确 token 连接后，Canvas Agent 会记录该网页 Origin；之后其他 Origin 不能复用这个本地 Agent。切换到新的 NUV HTTPS 站点或本机开发地址时使用 `repair --origin`，不要删除整个配置文件。
 
+## 0.1.4
+
+- 新配置只读取专用的 `NUV_CANVAS_AGENT_PORT`，通用 `PORT` 不再改变 Agent 监听端口；已有配置继续以 `~/.infinite-canvas/canvas-agent.json` 中的 URL 为准。
+- `repair` 新增显式 `--port <1-65535>`，可单独修改端口，也可与 `--origin` 同时使用。迁移前会检查目标端口并认证当前 Agent；旧配置 URL 上的未知服务会保留并绕过，目标端口未知占用则拒绝迁移，失败时保留或恢复原配置。
+
 ## 发布
 
 `canvas-agent` 使用自己的 `package.json` 版本号，不跟私有主仓库版本绑定。推送到公开 Agent 仓库的 `main` 后，GitHub Actions 会检查 npm 上是否已经存在当前包版本；不存在时才发布 `nuv-canvas-agent`。
@@ -52,10 +59,10 @@ ps -p <PID> -o pid=,command=
 kill <PID>
 ```
 
-当前 `0.1.3` 可安全停止后台 Agent：
+当前 `0.1.4` 可安全停止后台 Agent：
 
 ```bash
-npx -y nuv-canvas-agent@0.1.3 stop
+npx -y nuv-canvas-agent@0.1.4 stop
 ```
 
 ### 一键诊断
@@ -63,20 +70,33 @@ npx -y nuv-canvas-agent@0.1.3 stop
 Agent 启动或连接异常时，先运行只读诊断：
 
 ```bash
-npx -y nuv-canvas-agent@0.1.3 doctor --origin https://nuvhub.vip
+npx -y nuv-canvas-agent@0.1.4 doctor --origin https://nuvhub.vip
 ```
 
 它会分别检查 Node.js、npm registry 及实际发布版本、本机配置、Agent 端口与协议、网页 Origin、画布连接、Codex CLI 和内置 app-server。诊断不会结束端口进程，也不会重建或修改安全配置。需要交给程序处理时可加 `--json`；只要存在失败项，命令就会返回非零退出状态。
 
-### 修复站点绑定
+若 `doctor` 显示 Agent、协议和 Origin 正常，但仍提示“当前没有已连接的画布”，不要重复安装 npm 包：
+
+1. Chrome 142 及更高版本从 HTTPS 站点访问 `127.0.0.1` 时需要“本地网络访问”（Local Network Access）权限。到当前 NUV 站点的浏览器站点设置中将该权限设为“允许”，再回到画布重连。
+2. 确认地址栏 Origin 与命令中的 `--origin` 完全一致；切换站点后按下节执行 `repair --origin <当前 Origin>`。
+3. 关闭其他 NUV Canvas 标签页或窗口，只保留一个画布重连。本地 Agent 同一时间只接受一个活动网页客户端。
+
+### 修复站点绑定和监听端口
 
 升级或切换 NUV 站点后，可以保留本机 token、画布工作空间和 Codex thread 记录并重绑 Origin：
 
 ```bash
-npx -y nuv-canvas-agent@0.1.3 repair --origin https://nuvhub.vip
+npx -y nuv-canvas-agent@0.1.4 repair --origin https://nuvhub.vip
 ```
 
-该命令只接受 `nuvhub.vip`、一层 `*.nuvhub.vip` HTTPS Origin 或 loopback 本机开发地址；发现已认证的运行中 Agent 时会安全重启，未知端口进程不会被停止。
+`0.1.4` 可以显式迁移已有配置的监听端口，或同时迁移端口并重绑 Origin：
+
+```bash
+npx -y nuv-canvas-agent@0.1.4 repair --port 17371
+npx -y nuv-canvas-agent@0.1.4 repair --origin https://nuvhub.vip --port 17371
+```
+
+端口只接受 `1-65535`。Origin 只接受 `nuvhub.vip`、一层 `*.nuvhub.vip` HTTPS Origin 或 loopback 本机开发地址。命令会保留 token、未显式修改的 Origin、画布工作空间和 Codex thread 记录；迁移前后只停止能用当前 token 认证的 Agent。旧配置 URL 被宿主业务服务等未知进程占用时不会停止该进程，仍可迁移到空闲目标端口；目标端口被未知进程占用时拒绝迁移且不改配置。只修复 Origin 时没有新目标端口，因此仍会拒绝旧 URL 上的未知占用。
 
 ### Codex app 插件
 
@@ -90,10 +110,18 @@ codex plugin marketplace add "$(pwd)"
 codex plugin add nuv-canvas@nuv-canvas-agent
 ```
 
+已有用户不会仅因 npm 或 marketplace 更新而自动刷新插件配置。升级时必须执行以下命令，并在完成后新建 Codex 对话：
+
+```bash
+codex plugin marketplace upgrade nuv-canvas-agent
+codex plugin remove nuv-canvas@nuv-canvas-agent
+codex plugin add nuv-canvas@nuv-canvas-agent
+```
+
 插件默认通过 npm 启动 MCP：
 
 ```bash
-npx -y nuv-canvas-agent@0.1.3 mcp
+npx -y nuv-canvas-agent@0.1.4 mcp
 ```
 
 使用时可以直接在 Codex 里说“打开 NUV Canvas”。插件优先复用已经连接的当前画布；没有连接时读取 Local URL 和 Connect token，并打开画布选择页，由用户选择已有画布或新建画布。如果自动连接失败，再检查画布网站和 Canvas Agent 是否都可用。
@@ -101,7 +129,7 @@ npx -y nuv-canvas-agent@0.1.3 mcp
 Canvas Agent 启动后，给 Codex 添加 MCP：
 
 ```bash
-codex mcp add infinite-canvas -- npx -y nuv-canvas-agent@0.1.3 mcp
+codex mcp add infinite-canvas -- npx -y nuv-canvas-agent@0.1.4 mcp
 ```
 
 本仓库开发时直接指向源码，实际使用必须替换为本机绝对路径：
@@ -179,7 +207,7 @@ Claude Code Adapter 代码暂时保留，但当前网页侧边栏只开放 Codex
 如果希望 Claude Code 也能操作画布，需要给 Claude Code 添加同一个 MCP。建议用 user scope，避免 Canvas Agent 从不同目录启动时找不到配置：
 
 ```bash
-claude mcp add --scope user --transport stdio infinite-canvas -- npx -y nuv-canvas-agent@0.1.3 mcp
+claude mcp add --scope user --transport stdio infinite-canvas -- npx -y nuv-canvas-agent@0.1.4 mcp
 ```
 
 本仓库开发时可以改成：

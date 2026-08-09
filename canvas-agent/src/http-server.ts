@@ -9,7 +9,7 @@ import type { AgentEmit } from "./types.js";
 
 export function startHttpServer() {
     const config = loadConfig(true);
-    const port = parseCanvasAgentPort(process.env.PORT) || parseCanvasAgentPort(config.url.match(/:(\d+)$/)?.[1]) || DEFAULT_PORT;
+    const port = parseCanvasAgentPort(config.url.match(/:(\d+)$/)?.[1]) || DEFAULT_PORT;
     config.url = `http://127.0.0.1:${port}`;
 
     const session = new CanvasSession({ onCanvasDisconnected: (canvasId, reason) => cancelCodexTurnsForCanvas(canvasId, reason) });

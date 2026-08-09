@@ -1,6 +1,6 @@
 {
   "name": "nuv-canvas-agent",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "Local MCP bridge between NUV Canvas and Codex or Claude Code.",
   "license": "AGPL-3.0",
   "author": "NUV",

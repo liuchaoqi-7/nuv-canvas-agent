@@ -478,7 +478,7 @@ function canvasAgentMcpCommand() {
 }
 
 function codexConfig() {
-    return { mcp_servers: { "infinite-canvas": { command: canvasAgentMcp.command, args: canvasAgentMcp.args, startup_timeout_sec: 20, tool_timeout_sec: 90 } } };
+    return { mcp_servers: { "infinite-canvas": { command: canvasAgentMcp.command, args: canvasAgentMcp.args, startup_timeout_sec: 45, tool_timeout_sec: 90 } } };
 }
 
 function codexInput(prompt: string, images: string[]) {

@@ -1,6 +1,6 @@
 {
   "name": "nuv-canvas",
-  "version": "0.1.3+codex.20260806",
+  "version": "0.1.4+codex.20260809174022",
   "description": "Use Codex to read and operate NUV Canvas through the local Canvas Agent MCP server.",
   "author": {
     "name": "NUV"

@@ -1,13 +1,19 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { spawn } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 
-import { AGENT_PROMPT, CANVAS_AGENT_PROTOCOL_VERSION, CANVAS_AGENT_SERVICE, loadConfig, type CanvasAgentConfig, VERSION } from "./config.js";
+import { AGENT_PROMPT, CANVAS_AGENT_PROTOCOL_VERSION, CANVAS_AGENT_SERVICE, loadConfig, saveConfig, type CanvasAgentConfig, VERSION } from "./config.js";
+import { isLoopbackPortListening } from "./local-port.js";
 import { toolDescriptions, toolInputSchemas, toolNames, type ToolName } from "./schemas.js";
 
 type CanvasAgentToolResponse = { ok?: boolean; result?: unknown; error?: string };
 type CanvasAgentHealth = { ok?: boolean; service?: string; protocolVersion?: number; version?: string };
 type CanvasAgentProbe = "compatible" | "replaceable" | "missing" | "occupied";
+type CanvasAgentExit = { code: number | null; signal: NodeJS.Signals | null };
+type StartedCanvasAgent = { child: ChildProcess; exited: Promise<CanvasAgentExit> };
+
+const CANVAS_AGENT_START_TIMEOUT_MS = 30_000;
+const CANVAS_AGENT_PEER_START_GRACE_MS = 5_000;
 
 export async function startMcpServer() {
     const config = await ensureCanvasAgentServer();
@@ -23,8 +29,8 @@ export async function ensureCanvasAgentServer() {
     if (probe === "occupied") throw incompatibleAgentError(config.url);
     if (probe === "replaceable") await stopCanvasAgentProcess(config);
 
-    await startCanvasAgentProcess();
-    return waitForCanvasAgent();
+    const started = await startCanvasAgentProcess();
+    return waitForCanvasAgent(started);
 }
 
 export async function restartCanvasAgentServer(config: CanvasAgentConfig) {
@@ -34,21 +40,79 @@ export async function restartCanvasAgentServer(config: CanvasAgentConfig) {
     const stopped = await probeCanvasAgent(config);
     if (stopped === "compatible") return config;
     if (stopped !== "missing") throw incompatibleAgentError(config.url);
-    await startCanvasAgentProcess();
-    return waitForCanvasAgent();
+    const started = await startCanvasAgentProcess();
+    return waitForCanvasAgent(started);
 }
 
-async function waitForCanvasAgent() {
+export async function reconfigureCanvasAgentServer(currentConfig: CanvasAgentConfig, nextConfig: CanvasAgentConfig) {
+    const moving = currentConfig.url !== nextConfig.url;
+    if (moving && (await probeCanvasAgent(nextConfig)) !== "missing") throw incompatibleAgentError(nextConfig.url);
+
+    const currentProbe = await probeCanvasAgent(currentConfig);
+    if (!moving && currentProbe === "occupied") throw incompatibleAgentError(currentConfig.url);
+    const wasRunning = currentProbe === "compatible" || currentProbe === "replaceable";
+    if (wasRunning) await stopCanvasAgentProcess(currentConfig);
+
+    if (moving && (await probeCanvasAgent(nextConfig)) !== "missing") {
+        if (wasRunning) {
+            const restored = await startCanvasAgentProcess();
+            await waitForCanvasAgent(restored);
+        }
+        throw incompatibleAgentError(nextConfig.url);
+    }
+
+    try {
+        saveConfig(nextConfig);
+        const started = await startCanvasAgentProcess();
+        return await waitForCanvasAgent(started);
+    } catch (error) {
+        try {
+            await restoreCanvasAgentServer(currentConfig, nextConfig, wasRunning);
+        } catch (restoreError) {
+            throw new Error(`${errorMessage(error)}；回滚旧 Agent 失败：${errorMessage(restoreError)}`);
+        }
+        throw error;
+    }
+}
+
+async function waitForCanvasAgent(started: StartedCanvasAgent) {
     let config = loadConfig(true);
-    const deadline = Date.now() + 5000;
+    const deadline = Date.now() + CANVAS_AGENT_START_TIMEOUT_MS;
     while (Date.now() < deadline) {
-        await new Promise((resolve) => setTimeout(resolve, 100));
+        const exit = await Promise.race([delay(100).then(() => undefined), started.exited]);
         config = loadConfig(true);
+        if (exit) {
+            const peerDeadline = Math.min(deadline, Date.now() + CANVAS_AGENT_PEER_START_GRACE_MS);
+            while (Date.now() < peerDeadline) {
+                const peerProbe = await probeCanvasAgent(config);
+                if (peerProbe === "compatible") return config;
+                if (peerProbe === "replaceable") throw incompatibleAgentError(config.url);
+                await delay(100);
+                config = loadConfig(true);
+            }
+            const finalProbe = await probeCanvasAgent(config);
+            if (finalProbe === "compatible") return config;
+            if (finalProbe === "occupied" || finalProbe === "replaceable") throw incompatibleAgentError(config.url);
+            throw earlyExitError(config.url, exit);
+        }
         const nextProbe = await probeCanvasAgent(config);
         if (nextProbe === "compatible") return config;
-        if (nextProbe === "occupied") throw incompatibleAgentError(config.url);
+        if (nextProbe === "occupied") {
+            await delay(100);
+            config = loadConfig(true);
+            const confirmedProbe = await probeCanvasAgent(config);
+            if (confirmedProbe === "compatible") return config;
+            if (confirmedProbe === "occupied" || confirmedProbe === "replaceable") {
+                await terminateStartedCanvasAgent(started);
+                throw incompatibleAgentError(config.url);
+            }
+        } else if (nextProbe === "replaceable") {
+            await terminateStartedCanvasAgent(started);
+            throw incompatibleAgentError(config.url);
+        }
     }
-    throw new Error(`Canvas Agent 启动失败：${config.url} 在 5 秒内没有就绪`);
+    await terminateStartedCanvasAgent(started);
+    throw new Error(`Canvas Agent 启动失败：${config.url} 在 ${CANVAS_AGENT_START_TIMEOUT_MS / 1000} 秒内没有就绪，请运行 nuv-canvas-agent doctor 检查本机环境`);
 }
 
 async function probeCanvasAgent(config: CanvasAgentConfig): Promise<CanvasAgentProbe> {
@@ -56,7 +120,7 @@ async function probeCanvasAgent(config: CanvasAgentConfig): Promise<CanvasAgentP
     try {
         res = await fetch(`${config.url}/health`, { signal: AbortSignal.timeout(1500) });
     } catch {
-        return "missing";
+        return (await isLoopbackPortListening(config.url)) ? "occupied" : "missing";
     }
     if (!res.ok) return "occupied";
     let body: CanvasAgentHealth;
@@ -94,23 +158,61 @@ async function stopCanvasAgentProcess(config: CanvasAgentConfig) {
 function startCanvasAgentProcess() {
     const entrypoint = process.argv[1];
     if (!entrypoint) throw new Error("Canvas Agent 启动失败：找不到本地程序入口");
+    const env = { ...process.env };
+    delete env.PORT;
     const child = spawn(process.execPath, [...process.execArgv, entrypoint], {
         detached: true,
         stdio: "ignore",
-        env: process.env,
+        env,
         windowsHide: true,
     });
-    return new Promise<void>((resolve, reject) => {
-        child.once("error", reject);
+    const exited = new Promise<CanvasAgentExit>((resolve) => child.once("exit", (code, signal) => resolve({ code, signal })));
+    return new Promise<StartedCanvasAgent>((resolve, reject) => {
+        child.once("error", (error) => reject(new Error(`Canvas Agent 子进程启动失败：${error.message}`)));
         child.once("spawn", () => {
             child.unref();
-            resolve();
+            resolve({ child, exited });
         });
     });
 }
 
+async function terminateStartedCanvasAgent(started: StartedCanvasAgent) {
+    if (started.child.exitCode !== null || started.child.signalCode !== null) return;
+    started.child.kill();
+    const exited = await Promise.race([started.exited.then(() => true), delay(1000).then(() => false)]);
+    if (exited || started.child.exitCode !== null || started.child.signalCode !== null) return;
+    started.child.kill("SIGKILL");
+    await Promise.race([started.exited, delay(1000)]);
+}
+
+async function restoreCanvasAgentServer(currentConfig: CanvasAgentConfig, nextConfig: CanvasAgentConfig, wasRunning: boolean) {
+    const nextProbe = await probeCanvasAgent(nextConfig);
+    if (nextProbe === "compatible" || nextProbe === "replaceable") await stopCanvasAgentProcess(nextConfig);
+    saveConfig(currentConfig);
+    if (!wasRunning) return;
+
+    const currentProbe = await probeCanvasAgent(currentConfig);
+    if (currentProbe === "compatible") return;
+    if (currentProbe === "occupied") throw incompatibleAgentError(currentConfig.url);
+    if (currentProbe === "replaceable") await stopCanvasAgentProcess(currentConfig);
+    const restored = await startCanvasAgentProcess();
+    await waitForCanvasAgent(restored);
+}
+
+function delay(ms: number) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 function incompatibleAgentError(url: string) {
-    return new Error(`Canvas Agent 启动失败：${url} 被旧版 Agent 或其他服务占用，请停止该进程后重试`);
+    return new Error(`Canvas Agent 启动失败：${url} 被旧版 Agent 或其他服务占用；请先确认监听进程，只停止确认属于 Canvas Agent 的进程`);
+}
+
+function earlyExitError(url: string, exit: CanvasAgentExit) {
+    return new Error(`Canvas Agent 启动失败：子进程提前退出（${exit.signal ? `信号 ${exit.signal}` : `退出码 ${exit.code ?? "未知"}`}），${url} 未就绪`);
+}
+
+function errorMessage(error: unknown) {
+    return error instanceof Error ? error.message : String(error);
 }
 
 function registerCanvasTool(server: McpServer, config: CanvasAgentConfig, name: ToolName) {

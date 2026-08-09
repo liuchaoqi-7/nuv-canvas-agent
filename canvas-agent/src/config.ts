@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 
 export const DEFAULT_PORT = 17371;
+export const CANVAS_AGENT_PORT_ENV = "NUV_CANVAS_AGENT_PORT";
 export const CANVAS_AGENT_SERVICE = "infinite-canvas-agent";
 export const CANVAS_AGENT_PROTOCOL_VERSION = 2;
 export const CONFIG_DIR = path.join(os.homedir(), ".infinite-canvas");
@@ -89,7 +90,7 @@ function safeSegment(value: string) {
 }
 
 function newConfig(): CanvasAgentConfig {
-    return { url: `http://127.0.0.1:${parseCanvasAgentPort(process.env.PORT) || DEFAULT_PORT}`, token: crypto.randomBytes(18).toString("hex") };
+    return { url: `http://127.0.0.1:${parseCanvasAgentPort(process.env[CANVAS_AGENT_PORT_ENV]) || DEFAULT_PORT}`, token: crypto.randomBytes(18).toString("hex") };
 }
 
 function createConfig(config: CanvasAgentConfig) {

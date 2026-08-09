@@ -37,3 +37,9 @@ test("config parsing and saving normalize the local Agent URL before using the b
     assert.match(source, /const validated = validateConfig\(config\)/);
     assert.match(source, /JSON\.stringify\(validated, null, 2\)/);
 });
+
+test("new configs only accept the dedicated Canvas Agent port environment", () => {
+    assert.match(source, /NUV_CANVAS_AGENT_PORT/);
+    assert.match(source, /process\.env\[CANVAS_AGENT_PORT_ENV\]/);
+    assert.doesNotMatch(source, /process\.env\.PORT/);
+});
