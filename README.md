@@ -1,19 +1,28 @@
 # NUV Canvas Agent
 
-NUV Canvas Agent is the public local bridge for connecting NUV Canvas with Codex and other MCP clients. The private NUV application, backend, deployment configuration, and product source code are not included in this repository.
+NUV Canvas Agent is the public Codex plugin and optional local bridge for NUV Canvas. The plugin now connects to the production OAuth Remote MCP by default, so regular users do not need Node.js, npm, a local port, or a connection token. The private NUV application, backend, deployment configuration, and product source code are not included in this repository.
 
 ## Repository contents
 
-- `canvas-agent/`: local HTTP bridge, MCP server, and Agent adapters
-- `plugins/infinite-canvas/`: NUV Canvas plugin for Codex
+- `plugins/infinite-canvas/`: default OAuth Remote MCP plugin for Codex
+- `canvas-agent/`: optional local HTTP bridge, MCP server, and Agent adapters for development or private deployments
 - `.github/workflows/publish-canvas-agent.yml`: npm release workflow
 
 ## Quick start
 
-Install the protocol v2 release from npm:
+Install the Codex plugin and start a new conversation:
 
 ```bash
-npx -y nuv-canvas-agent@0.1.4
+codex plugin marketplace add liuchaoqi-7/nuv-canvas-agent --ref main
+codex plugin add nuv-canvas@nuv-canvas-agent
+```
+
+The first canvas request opens the NUV OAuth authorization flow. Ask Codex to list your canvases, select an existing personal or Workspace canvas, then read or modify its structure. See [plugins/infinite-canvas/README.md](plugins/infinite-canvas/README.md) for commands, capabilities, and update instructions.
+
+The npm package remains available only for the optional local compatibility mode:
+
+```bash
+npx -y nuv-canvas-agent@0.1.4 doctor --origin https://nuvhub.vip
 ```
 
 To run from source:
@@ -25,11 +34,11 @@ npm --prefix canvas-agent install --no-package-lock
 npm --prefix canvas-agent run dev
 ```
 
-For Codex plugin installation and MCP configuration, see [plugins/infinite-canvas/README.md](plugins/infinite-canvas/README.md). For Agent protocol and development details, see [canvas-agent/README.md](canvas-agent/README.md).
+For local Agent protocol and development details, see [canvas-agent/README.md](canvas-agent/README.md).
 
 ## Security
 
-The Agent listens on loopback by default and protects non-public endpoints with a local bearer token. Do not publish the generated token or commit local Agent configuration. Report security issues through GitHub private vulnerability reporting as described in [SECURITY.md](SECURITY.md).
+Remote access uses OAuth Authorization Code with PKCE and scoped canvas permissions. The optional local Agent listens on loopback and protects non-public endpoints with a local bearer token. Do not publish OAuth credentials, generated local tokens, or local Agent configuration. Report security issues through GitHub private vulnerability reporting as described in [SECURITY.md](SECURITY.md).
 
 ## License
 
