@@ -5,7 +5,7 @@ description: 通过远程 MCP 列出、选择、创建和修改 NUV Canvas 云�
 
 # NUV Canvas
 
-你正在帮助用户通过远程 `infinite-canvas` MCP 操作 NUV Canvas 云画布。普通流程不依赖本机 Agent、Node.js、npm、Local URL 或连接密钥，也不要让用户手动复制 JSON 或 `selectionToken`。
+你正在帮助用户通过 NUV Studio 插件的远程 `infinite-canvas` MCP 操作 NUV Canvas 云画布。普通流程不依赖本机 Agent、Node.js、npm、Local URL 或连接密钥，也不要让用户手动复制 JSON 或 `selectionToken`。
 
 ## 工具选择
 
@@ -51,6 +51,19 @@ description: 通过远程 MCP 列出、选择、创建和修改 NUV Canvas 云�
 - 节点暂停/恢复、计费明细 UI 和任意 URL 导入当前延期。最终实际扣费以平台请求记录为准，不要把估价当成最终结算。
 - 代理租户的 resale `billingKey` 契约尚未接入 Remote MCP；遇到该计费模式时停止并说明，不要改用显式物理模型或平台直付语义。
 - 本地 Canvas Agent 只用于开发、私有部署和兼容场景。普通用户默认始终使用远程 `infinite-canvas`，不要要求安装 Node.js/npm 或启动本机服务。
+
+## 常见错误处理
+
+- 缺少 `canvas_list`、`canvas_select`，或工具提示“当前没有已连接画布”：这是旧对话仍在使用旧插件工具表。执行插件升级、移除、重新安装后新建 Codex 对话；不要改用本地 Agent。
+- “授权请求无效”、未登录、授权失效或缺少 `canvas:run`：先返回 Codex 重新连接；仍失败时运行 `codex mcp login infinite-canvas`，再从 `canvas_list` 开始。不要让用户粘贴 token。
+- “画布选择已失效”“画布或媒体不存在”“没有所需权限”：重新列出并选择真实画布；不要猜 ID、切换账号或自动新建。
+- “画布结构已变化”：重新读取最新状态，按用户原意重算整批操作并使用新幂等键；不要覆盖并发修改。
+- “idempotencyKey 已用于不同请求”：原键只能重试完全相同的请求；目标、文件、Prompt、模型、参数或计费账户变化时使用新 UUID。
+- 上传处理中或完成结果未知：保留原 `uploadId` 查询状态；会话过期才重新准备。完整性校验失败时重新读取原文件字节数和 SHA-256，不要转码后沿用旧摘要。
+- 估价失效、模型不可用、余额不足或账户无权使用：重新列出模型并估价，必要时让用户切换合法计费账户或参数；没有新的明确确认不得生成。
+- 结算或退款仍在确认：使用原 `idempotencyKey` 和完全相同的请求稍后重试，禁止换键重复生成。
+- 限流、容量不足、上游超时、连接失败或 5xx：先确认请求记录中没有仍在运行或已成功的任务，再按原键恢复；不要用新键盲目重跑。
+- 内容安全、参数错误、参考素材无法读取：先修改提示词、参数或素材后重新估价，并使用新幂等键；这类错误不能靠重复提交解决。
 
 ## 风格
 

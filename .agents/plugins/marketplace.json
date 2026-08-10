@@ -1,7 +1,7 @@
 {
   "name": "nuv-canvas-agent",
   "interface": {
-    "displayName": "NUV Canvas Agent"
+    "displayName": "NUV Studio"
   },
   "plugins": [
     {

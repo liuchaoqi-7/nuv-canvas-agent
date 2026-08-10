@@ -1,7 +1,7 @@
 {
   "name": "nuv-canvas",
-  "version": "0.3.1+codex.20260810210513",
-  "description": "Use remote OAuth MCP to list, select, create, and edit NUV Canvas boards, upload media, estimate costs, and run AI generation.",
+  "version": "0.3.2+codex.20260811010728",
+  "description": "Use NUV Studio remote OAuth MCP to list, select, create, and edit cloud canvases, upload media, estimate costs, and run AI generation.",
   "author": {
     "name": "NUV"
   },
@@ -11,9 +11,9 @@
   "skills": "./skills/",
   "mcpServers": "./.mcp.json",
   "interface": {
-    "displayName": "NUV Canvas",
-    "shortDescription": "List, select, and edit NUV Canvas from Codex.",
-    "longDescription": "Connects Codex to NUV Canvas through remote OAuth so users can select or create personal and Workspace boards, edit structures, upload attachments, estimate generation costs, and run text, image, video, or audio nodes without a local bridge.",
+    "displayName": "NUV Studio",
+    "shortDescription": "Create and edit NUV Studio canvases from Codex.",
+    "longDescription": "Connects Codex to NUV Studio through remote OAuth so users can select or create personal and Workspace canvases, edit structures, upload attachments, estimate generation costs, and run text, image, video, or audio nodes without a local bridge.",
     "developerName": "NUV",
     "category": "Productivity",
     "capabilities": ["Canvas", "MCP", "OAuth"],

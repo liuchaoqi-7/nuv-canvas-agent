@@ -148,7 +148,7 @@ test("the default plugin uses the remote NUV OAuth MCP independently from the lo
         oauth: { client_id: "nuv-codex-public" },
     });
     assert.doesNotMatch(JSON.stringify(remote), /command|args|env|npx|nuv-canvas-agent/);
-    assert.match(manifest.version, /^0\.3\.1\+codex\.\d{14}$/);
+    assert.match(manifest.version, /^0\.3\.2\+codex\.\d{14}$/);
     assert.match(manifest.description, /remote OAuth MCP/);
     assert.doesNotMatch(manifest.description, /local Canvas Agent/i);
 });

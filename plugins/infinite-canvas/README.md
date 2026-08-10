@@ -1,6 +1,8 @@
-# NUV Canvas Codex Plugin
+# NUV Studio Codex Plugin
 
-这个插件通过远程 OAuth MCP 把 Codex 与 NUV Canvas 云画布连接起来。普通用户不需要安装 Node.js、下载 npm 包、启动本机服务或填写连接地址。
+NUV Studio 插件通过远程 OAuth MCP 把 Codex 与 NUV Canvas 云画布连接起来。普通用户不需要安装 Node.js、下载 npm 包、启动本机服务或填写连接地址。
+
+插件在 Codex 中显示为 **NUV Studio**。安装标识继续使用 `nuv-canvas@nuv-canvas-agent`，以兼容已有安装和升级命令。
 
 ## 安装和登录
 
@@ -69,6 +71,15 @@ codex plugin marketplace upgrade nuv-canvas-agent
 codex plugin remove nuv-canvas@nuv-canvas-agent
 codex plugin add nuv-canvas@nuv-canvas-agent
 ```
+
+## 常见问题
+
+- Codex 中没有 `canvas_list` / `canvas_select`，或提示“当前没有已连接画布”：升级、移除并重新安装插件后新建对话；旧对话不会热更新工具表。
+- 授权请求无效、授权过期或缺少 `canvas:run`：运行 `codex mcp login infinite-canvas`，再从列出画布开始；不要手工编辑授权链接或粘贴 token。
+- 画布选择失效、无权限或结构已变化：重新列出、选择并读取最新状态；不要自动新建同名画布或覆盖整份快照。
+- 幂等键冲突：同一键只能重试完全相同的请求；文件、节点、Prompt、模型、参数或计费账户变化后使用新 UUID。
+- 上传或生成结果未知：查询原 `uploadId`，或用原 `idempotencyKey` 恢复同一请求；不要换键重复上传、生成或扣费。
+- 普通用户不需要 npm。本地 `nuv-canvas-agent@0.1.4` 仅用于开发、私有部署和兼容模式。
 
 更新后可用下面的命令确认 `infinite-canvas` 已显示为远程 HTTP MCP，而不是本机命令：
 

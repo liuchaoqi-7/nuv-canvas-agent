@@ -1,6 +1,6 @@
-# NUV Canvas Agent
+# NUV Studio Plugin and Canvas Agent
 
-NUV Canvas Agent is the public Codex plugin and optional local bridge for NUV Canvas. The plugin now connects to the production OAuth Remote MCP by default, so regular users do not need Node.js, npm, a local port, or a connection token. The private NUV application, backend, deployment configuration, and product source code are not included in this repository.
+This repository contains the public **NUV Studio** Codex plugin and the optional local NUV Canvas Agent bridge. The plugin connects to the production OAuth Remote MCP by default, so regular users do not need Node.js, npm, a local port, or a connection token. The private NUV application, backend, deployment configuration, and product source code are not included in this repository.
 
 ## Repository contents
 
@@ -10,7 +10,7 @@ NUV Canvas Agent is the public Codex plugin and optional local bridge for NUV Ca
 
 ## Quick start
 
-Install the Codex plugin and start a new conversation:
+Install the NUV Studio Codex plugin and start a new conversation. The stable installation identifier remains `nuv-canvas@nuv-canvas-agent` for upgrade compatibility:
 
 ```bash
 codex plugin marketplace add liuchaoqi-7/nuv-canvas-agent --ref main

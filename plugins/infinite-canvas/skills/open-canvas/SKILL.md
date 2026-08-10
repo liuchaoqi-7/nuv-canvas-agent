@@ -5,7 +5,7 @@ description: 通过远程 MCP 选择或明确创建 NUV Canvas，并打开对应
 
 # Open NUV Canvas
 
-当用户要求打开、进入或使用 NUV Canvas 时，通过远程 `infinite-canvas` MCP 选择云端画布。不要要求用户启动本机服务、填写地址或复制密钥，也不要通过网页按钮代替工具选择。
+当用户要求打开、进入或使用 NUV Canvas 时，通过 NUV Studio 插件的远程 `infinite-canvas` MCP 选择云端画布。不要要求用户启动本机服务、填写地址或复制密钥，也不要通过网页按钮代替工具选择。
 
 ## 工具选择
 

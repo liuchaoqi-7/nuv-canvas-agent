@@ -100,7 +100,7 @@ npx -y nuv-canvas-agent@0.1.4 repair --origin https://nuvhub.vip --port 17371
 
 ### Codex app 插件
 
-仓库内提供了 Codex app 插件：`plugins/infinite-canvas`。在 Codex app 中添加本仓库的 marketplace 后，可以安装 `NUV Canvas` 插件；插件会注册兼容现有网页协议的 `infinite-canvas` MCP，并带上画布操作说明。
+仓库内提供了 Codex app 插件：`plugins/infinite-canvas`。在 Codex app 中添加本仓库的 marketplace 后，可以安装显示名为 `NUV Studio` 的插件；它默认注册生产 OAuth Remote MCP `infinite-canvas`，普通用户不需要启动本地 Agent。安装标识继续使用 `nuv-canvas@nuv-canvas-agent`，本地兼容模式应显式使用独立 MCP 名称 `infinite-canvas-local`。
 
 添加本地 marketplace 时建议使用仓库绝对路径，避免 Codex 从其他工作目录解析失败：
 
