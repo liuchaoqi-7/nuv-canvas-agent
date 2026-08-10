@@ -76,6 +76,12 @@ codex plugin add nuv-canvas@nuv-canvas-agent
 codex mcp get infinite-canvas
 ```
 
+## 连接故障排查
+
+- 授权页显示“授权请求无效”时，执行上面的 marketplace 更新、移除、重新安装三条命令，再运行 `codex mcp login infinite-canvas`。服务端兼容值完全相同的重复 `resource`，但会继续拒绝冲突参数。
+- Codex 提示“当前没有已连接画布”或声称缺少 `canvas_list` / `canvas_select` 时，先用 `codex mcp get infinite-canvas` 确认 URL 为 `https://nuvhub.vip/mcp`，然后新建 Codex 对话。已有对话不会热加载新版 MCP 工具和技能。
+- 普通远程模式不需要安装或更新 npm。只有显式配置 `infinite-canvas-local` 时才使用下面的本地 Agent。
+
 ## 本地高级模式
 
 开发 Canvas Agent、使用私有部署或需要保留本机网页桥接时，可以继续使用独立的 `nuv-canvas-agent@0.1.4`。它不再是默认插件依赖，并使用不同的 MCP 名称，避免与远程工具混淆：

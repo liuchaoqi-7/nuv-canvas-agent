@@ -1,21 +1,28 @@
 ---
 name: canvas
-description: 通过远程 MCP 选择、创建和修改 NUV Canvas 云画布，上传媒体附件并执行单次 AI 生成写回。
+description: 通过远程 MCP 列出、选择、创建和修改 NUV Canvas 云画布，上传媒体附件并执行单次 AI 生成写回。
 ---
 
 # NUV Canvas
 
 你正在帮助用户通过远程 `infinite-canvas` MCP 操作 NUV Canvas 云画布。普通流程不依赖本机 Agent、Node.js、npm、Local URL 或连接密钥，也不要让用户手动复制 JSON 或 `selectionToken`。
 
+## 工具选择
+
+- 只使用远程 `infinite-canvas` MCP 的 `canvas_list`、`canvas_select`、`canvas_create` 等工具；工具名可能带 MCP 命名空间前缀，以末段逻辑名称为准。
+- 不要调用“当前网页画布”或 `infinite-canvas-local` 的本地兼容工具，也不要通过打开网页、查找插件缓存目录或启动本机 Agent 来建立选择。
+- 远程工具列表中没有 `canvas_list` 时，说明当前 Codex 对话没有加载新版远程插件。停止画布操作，提示用户依次运行 `codex plugin marketplace upgrade nuv-canvas-agent`、`codex plugin remove nuv-canvas@nuv-canvas-agent`、`codex plugin add nuv-canvas@nuv-canvas-agent` 并新建对话；不要据此声称云端不支持列出或选择画布。
+
 ## 工作流
 
-- 当前对话还没有有效 `selectionToken` 时，先调用 `canvas_list`。不要猜测画布 ID，也不要沿用其他对话选择的画布。
+- 当前对话还没有有效 `selectionToken` 时，第一步必须调用远程 `canvas_list`，再调用 `canvas_select` 或按明确请求调用 `canvas_create`；禁止先调用 `canvas_get_state`。不要猜测画布 ID，也不要沿用其他对话选择的画布。
 - 用户选择已有画布时，使用列表返回的真实 ID 调用 `canvas_select`。名称重复或意图不明确时，展示必要的名称、空间和更新时间并请用户选择。
 - 只有用户明确要求新建画布时，才在 `canvas_list` 之后调用 `canvas_create`。列表为空、目标不存在、选择失效或权限不足时，绝不能把新建作为默认回退。
 - `canvas_select` 或 `canvas_create` 返回的 `selectionToken` 只属于本次选择。后续每次读取、修改、视口、上传、放置、估价和生成调用都必须显式传入它，不要向用户展示，也不要保存到文件或跨对话复用。
 - 修改前先调用 `canvas_get_state` 读取当前结构，再用 `canvas_apply_ops` 原子提交节点、连线、平级 Group 或背景操作。只使用状态中真实存在的 ID；不要更新或解组嵌套 Group，也不要改变任何 Group 的折叠状态。
 - 用户要求调整打开画布时的位置或缩放时，使用 `canvas_set_viewport` 写入当前账号的个人视口。不要把视口伪装成节点移动，也不要表示它会同步给其他 Workspace 成员。
 - `selectionToken` 失效时重新执行 `canvas_list` 和 `canvas_select`，不要自动创建画布。
+- 如果任何工具返回“当前没有已连接画布”，不要回退到本地网页连接；回到远程 `canvas_list` 和 `canvas_select`。若这两个工具不可用，按“工具选择”中的插件刷新方式停止并说明。
 - 网络结果未知时只按工具协议幂等重试同一请求；发生版本冲突时重新读取状态并基于用户原意重算，不要覆盖并发修改。
 
 ## 媒体附件

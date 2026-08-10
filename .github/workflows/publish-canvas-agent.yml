@@ -50,16 +50,19 @@ jobs:
           error_file="$(mktemp)"
           trap 'rm -f "$error_file"' EXIT
           if published=$(npm view "$name@$version" version 2>"$error_file"); then
-            echo "$name@$published is already published; increment package.json before merging Canvas Agent changes." >&2
-            exit 1
+            echo "already_published=true" >> "$GITHUB_OUTPUT"
+            echo "$name@$published is already published; running tests without publishing it again."
+            exit 0
           fi
           if ! grep -Eq 'E404|404 Not Found' "$error_file"; then
             cat "$error_file" >&2
             echo "Unable to verify the npm package version; refusing to publish." >&2
             exit 1
           fi
+          echo "already_published=false" >> "$GITHUB_OUTPUT"
 
       - name: Require npm credentials
+        if: steps.package.outputs.already_published != 'true'
         env:
           NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
@@ -72,6 +75,7 @@ jobs:
         run: bun audit --audit-level=high
 
       - name: Publish to npm
+        if: steps.package.outputs.already_published != 'true'
         run: npm publish --access public --provenance
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

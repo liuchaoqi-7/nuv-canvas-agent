@@ -17,6 +17,7 @@ const publishWorkflow = readFileSync(join(root, "..", ".github", "workflows", "p
 const pluginRoot = join(root, "..", "plugins", "infinite-canvas");
 const agentReadme = readFileSync(join(root, "README.md"), "utf8");
 const pluginReadme = readFileSync(join(pluginRoot, "README.md"), "utf8");
+const canvasSkill = readFileSync(join(pluginRoot, "skills", "canvas", "SKILL.md"), "utf8");
 const openCanvasSkill = readFileSync(join(pluginRoot, "skills", "open-canvas", "SKILL.md"), "utf8");
 
 test("mcp startup ensures the local canvas bridge before stdio tools are registered", () => {
@@ -135,22 +136,46 @@ test("the connection epoch and state sequence are enforced and allowed by CORS",
     assert.match(httpSource, /function stateSequence\(req: Request\)/);
 });
 
-test("the plugin pins its MCP command and manifest to this Canvas Agent release", () => {
+test("the default plugin uses the remote NUV OAuth MCP independently from the local npm Agent", () => {
     const mcp = JSON.parse(readFileSync(join(pluginRoot, ".mcp.json"), "utf8"));
     const manifest = JSON.parse(readFileSync(join(pluginRoot, ".codex-plugin", "plugin.json"), "utf8"));
+    const remote = mcp.mcpServers["infinite-canvas"];
 
-    assert.deepEqual(mcp.mcpServers["infinite-canvas"].args, ["-y", `${packageJson.name}@${packageVersion}`, "mcp"]);
-    assert.match(manifest.version, new RegExp(`^${packageVersion.replaceAll(".", "\\.")}\\+codex\\.`));
+    assert.deepEqual(remote, {
+        type: "http",
+        url: "https://nuvhub.vip/mcp",
+        scopes: ["canvas:read", "canvas:write", "canvas:run"],
+        oauth: { client_id: "nuv-codex-public" },
+    });
+    assert.doesNotMatch(JSON.stringify(remote), /command|args|env|npx|nuv-canvas-agent/);
+    assert.match(manifest.version, /^0\.3\.1\+codex\.\d{14}$/);
+    assert.match(manifest.description, /remote OAuth MCP/);
+    assert.doesNotMatch(manifest.description, /local Canvas Agent/i);
 });
 
-test("the default plugin flow reuses the current canvas or asks the user to choose", () => {
-    assert.match(openCanvasSkill, /先调用 `canvas_get_state`/);
-    assert.match(openCanvasSkill, /mode=choose/);
-    assert.match(openCanvasSkill, new RegExp(`${packageJson.name}@${packageVersion.replaceAll(".", "\\.")} repair --origin`));
-    assert.match(openCanvasSkill, /node --version/);
-    assert.match(openCanvasSkill, new RegExp(`${packageJson.name}@${packageVersion.replaceAll(".", "\\.")} doctor --origin`));
-    assert.match(openCanvasSkill, /完全退出并重新打开 Codex App/);
-    assert.doesNotMatch(openCanvasSkill, /默认打开新建本地画布/);
+test("the remote plugin explicitly lists, selects or creates, and passes one selection token to every operation", () => {
+    for (const skill of [canvasSkill, openCanvasSkill]) {
+        for (const tool of ["canvas_list", "canvas_select", "canvas_create", "canvas_get_state", "canvas_apply_ops"]) assert.match(skill, new RegExp(`\\b${tool}\\b`));
+        assert.match(skill, /selectionToken/);
+        assert.match(skill, /明确/);
+        assert.match(skill, /绝不自动|绝不能.*自动|绝不能把新建作为默认回退/);
+    }
+    assert.ok(openCanvasSkill.indexOf("canvas_list") < openCanvasSkill.indexOf("canvas_select"));
+    assert.ok(openCanvasSkill.indexOf("canvas_select") < openCanvasSkill.indexOf("canvas_get_state"));
+    for (const tool of [
+        "canvas_set_viewport",
+        "canvas_media_upload_prepare",
+        "canvas_media_upload_parts",
+        "canvas_media_upload_status",
+        "canvas_media_upload_complete",
+        "canvas_media_upload_abort",
+        "canvas_media_place",
+        "canvas_list_generation_models",
+        "canvas_quote_generation",
+        "canvas_generate",
+    ]) assert.match(canvasSkill, new RegExp(`\\b${tool}\\b`));
+    assert.match(canvasSkill, /后续每次读取、修改、视口、上传、放置、估价和生成调用都必须显式传入/);
+    assert.doesNotMatch(openCanvasSkill, /npx|node --version|Local URL|agentUrl|agentToken|localhost|127\.0\.0\.1|mode=choose|mode=new/);
 });
 
 test("the default package test and publish workflow cover all Agent tests before publishing", () => {
@@ -161,6 +186,8 @@ test("the default package test and publish workflow cover all Agent tests before
     const publishStep = publishWorkflow.indexOf("name: Publish to npm");
     assert.ok(testStep > 0 && testStep < publishStep);
     assert.match(publishWorkflow.slice(testStep, publishStep), /run: bun run test/);
+    assert.match(publishWorkflow, /already_published=true/);
+    assert.match(publishWorkflow.slice(publishStep), /if: steps\.package\.outputs\.already_published != 'true'/);
 });
 
 test("repository start cannot execute a stale ignored Agent build", () => {
@@ -211,17 +238,13 @@ test("temporary image attachments use a private random directory and private fil
     assert.match(agentSource, /fs\.rm\(staged\.directory, \{ recursive: true, force: true \}\)/);
 });
 
-test("public plugin docs keep credentials in headers and recover old Agents by PID", () => {
-    for (const document of [agentReadme, pluginReadme]) {
-        assert.match(document, /长期 connection bearer/);
-        assert.match(document, /fragment/);
-        assert.match(document, /x-canvas-agent-token/);
-        assert.doesNotMatch(document, /\?token=/);
-    }
-    assert.match(pluginReadme, /lsof/);
-    assert.match(pluginReadme, /kill <PID>/);
-    assert.doesNotMatch(pluginReadme, /canvas-agent stop/);
-    assert.doesNotMatch(openCanvasSkill, /[?&]agentToken=/);
-    assert.match(openCanvasSkill, /#agentToken=/);
-    assert.doesNotMatch(openCanvasSkill, /一次性 token/);
+test("the remote plugin exposes no local credentials while documenting the pinned local compatibility mode", () => {
+    assert.match(agentReadme, /长期 connection bearer/);
+    assert.match(agentReadme, /fragment/);
+    assert.match(agentReadme, /x-canvas-agent-token/);
+    assert.doesNotMatch(agentReadme, /\?token=/);
+    assert.doesNotMatch(pluginReadme, /长期 connection bearer|x-canvas-agent-token|#agentToken=|Local URL|Connect token/);
+    assert.match(pluginReadme, new RegExp(`codex mcp add infinite-canvas-local -- npx -y ${packageJson.name}@${packageVersion.replaceAll(".", "\\.")} mcp`));
+    assert.match(pluginReadme, /默认始终使用远程 `infinite-canvas`/);
+    assert.doesNotMatch(openCanvasSkill, /x-canvas-agent-token|#agentToken=|Local URL|Connect token/);
 });

@@ -1,7 +1,7 @@
 {
   "name": "nuv-canvas",
-  "version": "0.3.0+codex.20260810115135",
-  "description": "Use Codex to edit NUV Canvas boards, upload media, estimate costs, and run AI generation through remote OAuth MCP.",
+  "version": "0.3.1+codex.20260810210513",
+  "description": "Use remote OAuth MCP to list, select, create, and edit NUV Canvas boards, upload media, estimate costs, and run AI generation.",
   "author": {
     "name": "NUV"
   },
@@ -12,14 +12,14 @@
   "mcpServers": "./.mcp.json",
   "interface": {
     "displayName": "NUV Canvas",
-    "shortDescription": "Edit NUV Canvas and generate media from Codex.",
+    "shortDescription": "List, select, and edit NUV Canvas from Codex.",
     "longDescription": "Connects Codex to NUV Canvas through remote OAuth so users can select or create personal and Workspace boards, edit structures, upload attachments, estimate generation costs, and run text, image, video, or audio nodes without a local bridge.",
     "developerName": "NUV",
     "category": "Productivity",
     "capabilities": ["Canvas", "MCP", "OAuth"],
     "defaultPrompt": [
       "列出我的 NUV Canvas 画布",
-      "选择已有画布并上传这个附件",
+      "先列出并选择已有画布，再上传这个附件",
       "估价后在当前画布生成图片"
     ],
     "brandColor": "#2563EB",
