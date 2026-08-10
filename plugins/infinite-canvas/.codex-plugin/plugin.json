@@ -1,6 +1,6 @@
 {
   "name": "nuv-canvas",
-  "version": "0.2.0+codex.20260809212725",
+  "version": "0.2.1+codex.20260810094024",
   "description": "Use Codex to select, create, read, and edit NUV Canvas boards through the remote OAuth MCP server.",
   "author": {
     "name": "NUV"
