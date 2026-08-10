@@ -3,7 +3,7 @@
     "infinite-canvas": {
       "type": "http",
       "url": "https://nuvhub.vip/mcp",
-      "scopes": ["canvas:read", "canvas:write"],
+      "scopes": ["canvas:read", "canvas:write", "canvas:run"],
       "oauth": {
         "client_id": "nuv-codex-public"
       }

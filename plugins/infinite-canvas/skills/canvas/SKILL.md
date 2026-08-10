@@ -1,6 +1,6 @@
 ---
 name: canvas
-description: 通过远程 MCP 列出、选择、创建、读取和修改 NUV Canvas 云画布。
+description: 通过远程 MCP 选择、创建和修改 NUV Canvas 云画布，上传媒体附件并执行单次 AI 生成写回。
 ---
 
 # NUV Canvas
@@ -12,11 +12,38 @@ description: 通过远程 MCP 列出、选择、创建、读取和修改 NUV Can
 - 当前对话还没有有效 `selectionToken` 时，先调用 `canvas_list`。不要猜测画布 ID，也不要沿用其他对话选择的画布。
 - 用户选择已有画布时，使用列表返回的真实 ID 调用 `canvas_select`。名称重复或意图不明确时，展示必要的名称、空间和更新时间并请用户选择。
 - 只有用户明确要求新建画布时，才在 `canvas_list` 之后调用 `canvas_create`。列表为空、目标不存在、选择失效或权限不足时，绝不能把新建作为默认回退。
-- `canvas_select` 或 `canvas_create` 返回的 `selectionToken` 只属于本次选择。后续每次调用 `canvas_get_state` 和 `canvas_apply_ops` 都必须显式传入它，不要向用户展示，也不要保存到文件或跨对话复用。
+- `canvas_select` 或 `canvas_create` 返回的 `selectionToken` 只属于本次选择。后续每次读取、修改、视口、上传、放置、估价和生成调用都必须显式传入它，不要向用户展示，也不要保存到文件或跨对话复用。
 - 修改前先调用 `canvas_get_state` 读取当前结构，再用 `canvas_apply_ops` 原子提交节点、连线、平级 Group 或背景操作。只使用状态中真实存在的 ID；不要更新或解组嵌套 Group，也不要改变任何 Group 的折叠状态。
+- 用户要求调整打开画布时的位置或缩放时，使用 `canvas_set_viewport` 写入当前账号的个人视口。不要把视口伪装成节点移动，也不要表示它会同步给其他 Workspace 成员。
 - `selectionToken` 失效时重新执行 `canvas_list` 和 `canvas_select`，不要自动创建画布。
 - 网络结果未知时只按工具协议幂等重试同一请求；发生版本冲突时重新读取状态并基于用户原意重算，不要覆盖并发修改。
-- 当前远程工具不负责媒体上传或替换、附件、AI 生成、节点或 Group 运行、模型参数、估价与计费、视口控制。用户提出这些请求时如实说明当前边界，不要用结构修改伪装成已执行。
+
+## 媒体附件
+
+- 用户要求把 Codex 可访问的本地图片、视频或音频附件放入画布时，先读取文件元数据并计算原始字节 SHA-256，再调用 `canvas_media_upload_prepare`。只传文件名、实际 MIME、字节数、摘要和可选尺寸/时长，绝不能把 Base64 或文件字节放进 MCP 请求。
+- 按 prepare 返回的分片大小切分本地文件，通过 `canvas_media_upload_parts` 获取所需分片的短期 PUT 地址。把对应原始字节直接 PUT 到各地址，保存每个响应 ETag；不要修改、转码或压缩附件。
+- 全部分片成功后调用 `canvas_media_upload_complete`，提交完整且唯一的 `partNumber`/`etag` 清单。完成结果不明确时先用 `canvas_media_upload_status` 查询，不能新建重复会话；不再需要的未完成会话用 `canvas_media_upload_abort` 取消。
+- 完成后用 `canvas_media_place` 放置稳定 `mediaId`。省略 `nodeId` 时必须提供位置并新建媒体节点；替换时必须使用最新状态中的真实 `nodeId`，且附件类型必须和目标节点类型一致。类型不匹配时停止并说明，不要偷偷新建替代节点。
+- prepare 和 place 的未知结果重试必须复用各自原来的 `idempotencyKey`。complete 没有独立幂等键：结果不明确时使用同一 `uploadId` 查询状态，确需重试时提交完全相同的分片清单。文件内容、目标节点或位置改变后生成新键。
+- 不要导入任意 HTTP/HTTPS URL；相关 SSRF、重定向和 DNS 重绑定防护尚未完成。只有用户提供且 Codex 能安全读取的本地附件可以走当前上传流程。
+
+## 单节点生成
+
+- 用户没有明确给出模型 selector，或当前节点没有模型时，先调用 `canvas_list_generation_models` 并按生成类型筛选公开候选；使用返回的 selector 和参数 schema，不要猜测渠道 ID、物理模型名或视频参数。目录不代表所选计费账户一定有权使用，必须以 `canvas_quote_generation` 的权限和价格校验为准。
+- 生成前调用 `canvas_get_state`，确认目标是允许展示的文本、图片、视频或音频生成节点，并读取其真实 `nodeId`、当前 Prompt、模型、常用参数和稳定媒体引用。
+- 每次生成先创建一个稳定 UUID，并把同一个 `idempotencyKey` 与目标节点、个人或企业计费账户、模型和实际参数传给 `canvas_quote_generation`。向用户清楚展示价格或价格范围，得到明确确认后，把该 UUID 和返回的短期 `quoteToken` 原样传给 `canvas_generate`；估价本身不执行生成或扣费，幂等键、参数变化、令牌过期或价格上涨时必须重新估价确认。
+- `canvas_generate` 支持文本、图片、视频和音频单次生成并写回目标节点。图片 `count` 可按模型能力设置，文本、视频和音频必须为 `1`；视频的 duration/resolution/aspectRatio/声音/水印在公共字段与 `videoParams` 中必须一致。引用素材只传当前画布有权限的稳定 `mediaId`；视频或音频参考当前必须使用逻辑视频模型 selector，不要传 Base64、签名 URL、临时附件 ID 或供应商密钥。
+- 普通画布和开放模板可以远程生成。锁结构的受保护模板节点会在估价和扣费前被拒绝，应说明需要在画布网页中运行；不要尝试用结构修改绕过。平台管理员仍按服务端现有策略放行。
+- 估价和生成要求 OAuth `canvas:run`。scope 缺失时说明需要重新登录并授权；不要把它描述成不受限制的扣费授权，服务端仍会检查计费账户、模型权限、余额和并发。
+- Remote MCP 首版不开放自动换线；只能使用估价中确认的固定或智能路由结果，实际扣费超过签名最高积分时会在扣费前拒绝并要求重新估价。
+- 生成结果不明确时复用同一 `idempotencyKey` 查询或重试完全相同的请求，避免重复生成和扣费。Prompt、模型、参数、引用、计费账户或目标节点变化后必须使用新键。
+
+## 延期边界
+
+- 当前可以在普通画布和开放模板中执行单次生成并把结果写回节点，但这不等价于网页画布的节点工作流运行。节点工作流与 Group/DAG 必须等服务端权威 planner、同节点串行租约、冻结执行计划和持久结果投影完整下沉；不要在 Codex 或 MCP 中实现第二套简化调度器。
+- 节点暂停/恢复、计费明细 UI 和任意 URL 导入当前延期。最终实际扣费以平台请求记录为准，不要把估价当成最终结算。
+- 代理租户的 resale `billingKey` 契约尚未接入 Remote MCP；遇到该计费模式时停止并说明，不要改用显式物理模型或平台直付语义。
+- 本地 Canvas Agent 只用于开发、私有部署和兼容场景。普通用户默认始终使用远程 `infinite-canvas`，不要要求安装 Node.js/npm 或启动本机服务。
 
 ## 风格
 

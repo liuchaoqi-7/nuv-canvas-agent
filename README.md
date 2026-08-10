@@ -17,7 +17,7 @@ codex plugin marketplace add liuchaoqi-7/nuv-canvas-agent --ref main
 codex plugin add nuv-canvas@nuv-canvas-agent
 ```
 
-The first canvas request opens the NUV OAuth authorization flow. Ask Codex to list your canvases, select an existing personal or Workspace canvas, then read or modify its structure. See [plugins/infinite-canvas/README.md](plugins/infinite-canvas/README.md) for commands, capabilities, and update instructions.
+The first canvas request opens the NUV OAuth authorization flow. Ask Codex to list your canvases, select an existing personal or Workspace canvas, then edit its structure, upload media, estimate generation costs, or generate text, images, video, and audio into a node. See [plugins/infinite-canvas/README.md](plugins/infinite-canvas/README.md) for commands, capabilities, and update instructions.
 
 The npm package remains available only for the optional local compatibility mode:
 
@@ -38,7 +38,7 @@ For local Agent protocol and development details, see [canvas-agent/README.md](c
 
 ## Security
 
-Remote access uses OAuth Authorization Code with PKCE and scoped canvas permissions. The optional local Agent listens on loopback and protects non-public endpoints with a local bearer token. Do not publish OAuth credentials, generated local tokens, or local Agent configuration. Report security issues through GitHub private vulnerability reporting as described in [SECURITY.md](SECURITY.md).
+Remote access uses OAuth Authorization Code with PKCE and scoped canvas read, write, and optional generation permissions. Paid generation requires an estimate, explicit confirmation, and the `canvas:run` scope. The optional local Agent listens on loopback and protects non-public endpoints with a local bearer token. Do not publish OAuth credentials, generated local tokens, or local Agent configuration. Report security issues through GitHub private vulnerability reporting as described in [SECURITY.md](SECURITY.md).
 
 ## License
 
