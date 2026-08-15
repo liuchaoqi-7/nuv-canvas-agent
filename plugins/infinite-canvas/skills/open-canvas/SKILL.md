@@ -11,7 +11,7 @@ description: 通过远程 MCP 选择或明确创建 NUV Canvas，并打开对应
 
 - 只使用远程 `infinite-canvas` MCP；工具名可能带 MCP 命名空间前缀，以 `canvas_list`、`canvas_select`、`canvas_create` 等末段逻辑名称识别。
 - 不要使用“当前网页画布”或 `infinite-canvas-local` 的本地兼容接口，也不要检查本地插件缓存来代替远程选择。
-- 远程工具列表没有 `canvas_list` 时，提示用户依次运行 `codex plugin marketplace upgrade nuv-canvas-agent`、`codex plugin remove nuv-canvas@nuv-canvas-agent`、`codex plugin add nuv-canvas@nuv-canvas-agent` 并新建 Codex 对话；不要调用 `canvas_get_state`，也不要声称远程 MCP 缺少画布选择能力。
+- 远程工具列表没有 `canvas_list` 时，停止画布操作并检查 `codex plugin list` 与 `codex mcp get infinite-canvas`。若 MCP 显示本机 `command`、`npx` 或 stdio，或 `marketplace upgrade` 提示不是 Git marketplace，依次执行 `codex plugin remove nuv-canvas@nuv-canvas-agent`、`codex mcp remove infinite-canvas`、`codex plugin marketplace remove nuv-canvas-agent`、`codex plugin marketplace add https://github.com/liuchaoqi-7/nuv-canvas-agent.git --ref main`、`codex plugin add nuv-canvas@nuv-canvas-agent`、`codex mcp get infinite-canvas`、`codex mcp login infinite-canvas`。确认 MCP 是指向 `https://nuvhub.vip/mcp` 的 `streamable_http` 后，完全退出桌面应用再打开并新建对话；不要调用 `canvas_get_state`，也不要声称远程 MCP 缺少画布选择能力。
 
 ## 工作流
 

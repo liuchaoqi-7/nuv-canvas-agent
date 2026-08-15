@@ -13,9 +13,11 @@ This repository contains the public **NUV Studio** Codex plugin and the optional
 Install the NUV Studio Codex plugin and start a new conversation. The stable installation identifier remains `nuv-canvas@nuv-canvas-agent` for upgrade compatibility:
 
 ```bash
-codex plugin marketplace add liuchaoqi-7/nuv-canvas-agent --ref main
+codex plugin marketplace add https://github.com/liuchaoqi-7/nuv-canvas-agent.git --ref main
 codex plugin add nuv-canvas@nuv-canvas-agent
 ```
+
+After installation, fully quit and reopen the Codex/ChatGPT desktop app before starting a new conversation. On Windows, exit it from the system tray as well. If `canvas_list` is still missing, follow the complete recovery flow in [plugins/infinite-canvas/README.md](plugins/infinite-canvas/README.md); an old global `infinite-canvas` stdio MCP can otherwise override the plugin's Remote MCP.
 
 The first canvas request opens the NUV OAuth authorization flow. Ask Codex to list your canvases, select an existing personal or Workspace canvas, then edit its structure, upload media, estimate generation costs, or generate text, images, video, and audio into a node. See [plugins/infinite-canvas/README.md](plugins/infinite-canvas/README.md) for commands, capabilities, and update instructions.
 

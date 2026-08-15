@@ -11,7 +11,7 @@ description: 通过远程 MCP 列出、选择、创建和修改 NUV Canvas 云�
 
 - 只使用远程 `infinite-canvas` MCP 的 `canvas_list`、`canvas_select`、`canvas_create` 等工具；工具名可能带 MCP 命名空间前缀，以末段逻辑名称为准。
 - 不要调用“当前网页画布”或 `infinite-canvas-local` 的本地兼容工具，也不要通过打开网页、查找插件缓存目录或启动本机 Agent 来建立选择。
-- 远程工具列表中没有 `canvas_list` 时，说明当前 Codex 对话没有加载新版远程插件。停止画布操作，提示用户依次运行 `codex plugin marketplace upgrade nuv-canvas-agent`、`codex plugin remove nuv-canvas@nuv-canvas-agent`、`codex plugin add nuv-canvas@nuv-canvas-agent` 并新建对话；不要据此声称云端不支持列出或选择画布。
+- 远程工具列表中没有 `canvas_list` 时，停止画布操作并检查 `codex plugin list` 与 `codex mcp get infinite-canvas`。若 MCP 显示本机 `command`、`npx` 或 stdio，旧本地 Agent 正在抢占同名服务；若 `marketplace upgrade` 提示不是 Git marketplace，原来源不能刷新。按“常见错误处理”的完整修复流程处理，不要据此声称云端不支持列出或选择画布。
 
 ## 工作流
 
@@ -54,7 +54,7 @@ description: 通过远程 MCP 列出、选择、创建和修改 NUV Canvas 云�
 
 ## 常见错误处理
 
-- 缺少 `canvas_list`、`canvas_select`，或工具提示“当前没有已连接画布”：这是旧对话仍在使用旧插件工具表。执行插件升级、移除、重新安装后新建 Codex 对话；不要改用本地 Agent。
+- 缺少 `canvas_list`、`canvas_select`，或工具提示“当前没有已连接画布”：先检查插件和 MCP。若 marketplace 不是 Git 来源，或 `infinite-canvas` 指向旧本地命令，依次执行 `codex plugin remove nuv-canvas@nuv-canvas-agent`、`codex mcp remove infinite-canvas`、`codex plugin marketplace remove nuv-canvas-agent`、`codex plugin marketplace add https://github.com/liuchaoqi-7/nuv-canvas-agent.git --ref main`、`codex plugin add nuv-canvas@nuv-canvas-agent`、`codex mcp get infinite-canvas`、`codex mcp login infinite-canvas`。确认 MCP 为 `streamable_http` 且 URL 是 `https://nuvhub.vip/mcp` 后，完全退出 Codex/ChatGPT 桌面应用（Windows 同时退出系统托盘）再重新打开并新建对话；仍缺工具时先更新 Codex App/CLI。不要改用本地 Agent。
 - “授权请求无效”、未登录、授权失效或缺少 `canvas:run`：先返回 Codex 重新连接；仍失败时运行 `codex mcp login infinite-canvas`，再从 `canvas_list` 开始。不要让用户粘贴 token。
 - “画布选择已失效”“画布或媒体不存在”“没有所需权限”：重新列出并选择真实画布；不要猜 ID、切换账号或自动新建。
 - “画布结构已变化”：重新读取最新状态，按用户原意重算整批操作并使用新幂等键；不要覆盖并发修改。

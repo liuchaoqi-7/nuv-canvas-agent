@@ -9,11 +9,11 @@ NUV Studio 插件通过远程 OAuth MCP 把 Codex 与 NUV Canvas 云画布连接
 添加公开 marketplace 并安装插件：
 
 ```bash
-codex plugin marketplace add liuchaoqi-7/nuv-canvas-agent --ref main
+codex plugin marketplace add https://github.com/liuchaoqi-7/nuv-canvas-agent.git --ref main
 codex plugin add nuv-canvas@nuv-canvas-agent
 ```
 
-安装时按提示登录 NUV 并授权画布读取和修改权限，然后新建 Codex 对话。估价和 AI 生成还需要 `canvas:run`，用于明确授权模型调用与积分扣除。授权未完成、已失效或旧授权缺少该 scope 时可重新登录：
+安装时按提示登录 NUV 并授权画布读取和修改权限。安装或更新后应完全退出 Codex/ChatGPT 桌面应用（Windows 还要从系统托盘退出）再重新打开，最后新建 Codex 对话。仅关闭对话或窗口可能继续复用旧进程中的工具表。估价和 AI 生成还需要 `canvas:run`，用于明确授权模型调用与积分扣除。授权未完成、已失效或旧授权缺少该 scope 时可重新登录：
 
 ```bash
 codex mcp login infinite-canvas
@@ -64,7 +64,7 @@ codex mcp login infinite-canvas
 
 ## 更新插件
 
-已有用户需要刷新 marketplace、重新安装插件并新建 Codex 对话：
+Git marketplace 已正常配置时，可以快速升级并重装：
 
 ```bash
 codex plugin marketplace upgrade nuv-canvas-agent
@@ -72,9 +72,23 @@ codex plugin remove nuv-canvas@nuv-canvas-agent
 codex plugin add nuv-canvas@nuv-canvas-agent
 ```
 
+如果升级提示“不是已配置的 Git marketplace”，或重装后仍没有 `canvas_list` / `canvas_select`，执行一次完整修复。该流程会移除可能抢占同名服务的旧本地 MCP，再从明确的 Git 地址重新注册插件：
+
+```bash
+codex plugin remove nuv-canvas@nuv-canvas-agent
+codex mcp remove infinite-canvas
+codex plugin marketplace remove nuv-canvas-agent
+codex plugin marketplace add https://github.com/liuchaoqi-7/nuv-canvas-agent.git --ref main
+codex plugin add nuv-canvas@nuv-canvas-agent
+codex mcp get infinite-canvas
+codex mcp login infinite-canvas
+```
+
+`codex mcp remove infinite-canvas` 在这里专门清理旧版曾注册的本地 `npx`/stdio 服务；未找到时可继续。修复后 `codex mcp get infinite-canvas` 必须显示 `transport: streamable_http` 和 `https://nuvhub.vip/mcp`，不能显示 `command`、`npx` 或 `stdio`。然后完全退出桌面应用并重新打开，再新建对话。
+
 ## 常见问题
 
-- Codex 中没有 `canvas_list` / `canvas_select`，或提示“当前没有已连接画布”：升级、移除并重新安装插件后新建对话；旧对话不会热更新工具表。
+- Codex 中没有 `canvas_list` / `canvas_select`，或提示“当前没有已连接画布”：先检查 `codex mcp get infinite-canvas`。本机命令/stdio 表示旧本地 MCP 正在抢占名称，按完整修复流程清理；远程 URL 正确时完全退出桌面应用再重开并新建对话。
 - 授权请求无效、授权过期或缺少 `canvas:run`：运行 `codex mcp login infinite-canvas`，再从列出画布开始；不要手工编辑授权链接或粘贴 token。
 - 画布选择失效、无权限或结构已变化：重新列出、选择并读取最新状态；不要自动新建同名画布或覆盖整份快照。
 - 幂等键冲突：同一键只能重试完全相同的请求；文件、节点、Prompt、模型、参数或计费账户变化后使用新 UUID。
@@ -89,8 +103,9 @@ codex mcp get infinite-canvas
 
 ## 连接故障排查
 
-- 授权页显示“授权请求无效”时，执行上面的 marketplace 更新、移除、重新安装三条命令，再运行 `codex mcp login infinite-canvas`。服务端兼容值完全相同的重复 `resource`，但会继续拒绝冲突参数。
-- Codex 提示“当前没有已连接画布”或声称缺少 `canvas_list` / `canvas_select` 时，先用 `codex mcp get infinite-canvas` 确认 URL 为 `https://nuvhub.vip/mcp`，然后新建 Codex 对话。已有对话不会热加载新版 MCP 工具和技能。
+- `marketplace upgrade` 提示“不是已配置的 Git marketplace”时，不能继续从原快照反复 remove/add 插件；按完整修复流程删除该 marketplace，并用完整 Git URL 重加。
+- 授权页显示“授权请求无效”时，先完成插件修复，再运行 `codex mcp login infinite-canvas`。服务端兼容值完全相同的重复 `resource`，但会继续拒绝冲突参数。
+- Codex 提示“当前没有已连接画布”或声称缺少 `canvas_list` / `canvas_select` 时，用 `codex plugin list` 和 `codex mcp get infinite-canvas` 确认插件为 enabled、MCP 为远程 streamable HTTP。若显示本机 `command`、`npx` 或 stdio，清理同名旧本地 MCP；若远程配置正确，完全退出桌面应用并重开后新建对话。仍缺工具时先更新 Codex App/CLI，再提供这两条命令的脱敏输出排查。
 - 普通远程模式不需要安装或更新 npm。只有显式配置 `infinite-canvas-local` 时才使用下面的本地 Agent。
 
 ## 本地高级模式

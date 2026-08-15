@@ -14,6 +14,7 @@ const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const packageJson = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
 const packageVersion = packageJson.version;
 const publishWorkflow = readFileSync(join(root, "..", ".github", "workflows", "publish-canvas-agent.yml"), "utf8");
+const marketplace = JSON.parse(readFileSync(join(root, "..", ".codex-plugin", "marketplace.json"), "utf8"));
 const pluginRoot = join(root, "..", "plugins", "infinite-canvas");
 const agentReadme = readFileSync(join(root, "README.md"), "utf8");
 const pluginReadme = readFileSync(join(pluginRoot, "README.md"), "utf8");
@@ -148,9 +149,30 @@ test("the default plugin uses the remote NUV OAuth MCP independently from the lo
         oauth: { client_id: "nuv-codex-public" },
     });
     assert.doesNotMatch(JSON.stringify(remote), /command|args|env|npx|nuv-canvas-agent/);
-    assert.match(manifest.version, /^0\.3\.2\+codex\.\d{14}$/);
+    assert.match(manifest.version, /^0\.3\.3\+codex\.\d{14}$/);
     assert.match(manifest.description, /remote OAuth MCP/);
     assert.doesNotMatch(manifest.description, /local Canvas Agent/i);
+    assert.equal(manifest.interface.displayName, "NUV Studio");
+    assert.equal(marketplace.interface.displayName, "NUV Studio");
+});
+
+test("the remote plugin recovery removes stale local MCP and restores a Git marketplace", () => {
+    for (const text of [agentReadme, pluginReadme, canvasSkill, openCanvasSkill]) {
+        assert.match(text, /codex mcp remove infinite-canvas/);
+        assert.match(text, /codex plugin marketplace remove nuv-canvas-agent/);
+        assert.match(text, /https:\/\/github\.com\/liuchaoqi-7\/nuv-canvas-agent\.git/);
+        assert.match(text, /streamable_http/);
+        assert.match(text, /https:\/\/nuvhub\.vip\/mcp/);
+        assert.match(text, /完全退出/);
+    }
+});
+
+test("the local Codex bridge never shadows the remote plugin service name", () => {
+    assert.match(httpSource, /codex mcp add infinite-canvas-local -- npx -y nuv-canvas-agent@\$\{VERSION\} mcp/);
+    assert.match(agentReadme, new RegExp(`codex mcp add infinite-canvas-local -- npx -y ${packageJson.name}@${packageVersion.replaceAll(".", "\\.")} mcp`));
+    assert.doesNotMatch(httpSource, /codex mcp add infinite-canvas --/);
+    assert.doesNotMatch(agentReadme, /codex mcp add infinite-canvas --/);
+    assert.doesNotMatch(pluginReadme, /codex mcp add infinite-canvas --/);
 });
 
 test("the remote plugin explicitly lists, selects or creates, and passes one selection token to every operation", () => {

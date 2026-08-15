@@ -189,7 +189,7 @@ export function startHttpServer() {
         console.log("NUV Canvas Agent");
         console.log(`Local URL: ${config.url}`);
         console.log(`Connect token: ${config.token}`);
-        console.log(`Codex MCP: codex mcp add infinite-canvas -- npx -y nuv-canvas-agent@${VERSION} mcp`);
+        console.log(`Codex MCP: codex mcp add infinite-canvas-local -- npx -y nuv-canvas-agent@${VERSION} mcp`);
     });
 }
 
