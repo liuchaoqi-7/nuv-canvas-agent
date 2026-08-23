@@ -13,7 +13,7 @@ codex plugin marketplace add https://github.com/liuchaoqi-7/nuv-canvas-agent.git
 codex plugin add nuv-canvas@nuv-canvas-agent
 ```
 
-安装时按提示登录 NUV 并授权画布读取和修改权限。安装或更新后应完全退出 Codex/ChatGPT 桌面应用（Windows 还要从系统托盘退出）再重新打开，最后新建 Codex 对话。仅关闭对话或窗口可能继续复用旧进程中的工具表。估价和 AI 生成还需要 `canvas:run`，用于明确授权模型调用与积分扣除。授权未完成、已失效或旧授权缺少该 scope 时可重新登录：
+安装时按提示登录 NUV 并授权画布读取和修改权限。安装或更新后应完全退出 Codex/ChatGPT 桌面应用（Windows 还要从系统托盘退出）再重新打开，最后新建 Codex 对话。仅关闭对话或窗口可能继续复用旧进程中的工具表。估价、AI 生成和视频合成运行/查询还需要 `canvas:run`；AI 生成可能按确认的估价扣除积分，静态视频合成不扣积分。授权未完成、已失效或旧授权缺少该 scope 时可重新登录：
 
 ```bash
 codex mcp login infinite-canvas
@@ -52,15 +52,21 @@ codex mcp login infinite-canvas
 - 选择已有画布或按明确请求创建画布。
 - 读取允许远程展示的节点、连线、平级 Group、常用生成配置、稳定媒体引用、近期结果和个人视口。
 - 列出当前站点公开的模型候选 selector、图片档位与视频参数 schema；所选计费账户是否可用最终由估价校验。
-- 原子创建、更新、移动、删除和连接节点，管理平级 Group，并切换画布背景。
+- 原子创建、更新、移动、删除和连接节点，管理平级 Group，切换画布背景，并配置生成 Prompt、模型、线路与常用参数。
+- 创建和设置卡片或透明文本框，包括横排/竖排、字号和文字颜色。
 - 设置当前账号的个人视口，不影响其他 Workspace 成员。
 - 把 Codex 中的图片、视频和音频附件分片直传对象存储，放置为媒体节点，或替换同类型节点的媒体。
 - 先估算个人/企业计费账户的积分，再执行文本、图片、视频或音频单次生成并把稳定结果写回目标节点。
 - 使用模型与路由、图片尺寸/质量/数量、视频时长/清晰度/声音/水印、音频音色/格式/语速/朗读指令等常用参数；实际可用项以模型能力为准。
+- 创建视频剪辑节点，把直连的稳定图片、视频和音频素材编排为最长 10 分钟的多轨时间线，并执行不计费的静态 MP4 合成。
 
-附件上传不会把 Base64 或文件字节塞进 MCP。插件先建立与所选画布绑定的上传会话，再让 Codex 把分片直接 PUT 到短期地址，最后以 ETag 完成校验并取得稳定 `mediaId`。新建媒体节点需要位置；替换必须引用当前状态中的真实节点 ID 且媒体类型相同。生成前会先创建稳定 UUID，用它估价并让用户确认，再把同一 `idempotencyKey` 和短期签名 `quoteToken` 交给生成工具；幂等键或参数变化、令牌过期、当前最高价格超过已确认上限时会要求重新估价。首版不开放自动换线，实际扣费也不能超过签名上限。生成需要 OAuth `canvas:run`。
+附件上传不会把 Base64 或文件字节塞进 MCP。插件先建立与所选画布绑定的上传会话，再让 Codex 把分片直接 PUT 到短期地址，最后以 ETag 完成校验并取得稳定 `mediaId`。新建媒体节点需要位置；替换必须引用当前状态中的真实节点 ID 且媒体类型相同。生成 Prompt 使用 `configure_generation`，不能用文本正文 `content` 代替；视频配置会双向同步 `seconds↔duration`、`videoQuality↔resolution`、`size↔aspectRatio`、声音和水印的公共/高级字段，同时提交冲突值时公共字段优先。配置后重新读取状态，估价与生成显式重传完整实际配置；这两个执行接口仍会拒绝调用方直接提交的冲突值。生成前会先创建稳定 UUID，用它估价并让用户确认，再把同一 `idempotencyKey` 和短期签名 `quoteToken` 交给生成工具；幂等键或参数变化、令牌过期、当前最高价格超过已确认上限时会要求重新估价。首版不开放自动换线，实际扣费也不能超过签名上限。AI 生成和视频合成运行/查询都需要 OAuth `canvas:run`。
 
-节点或 Group/DAG 工作流运行暂不支持，必须等服务端权威 planner、同节点串行租约、冻结计划和持久结果投影完整下沉，不能由 MCP 建立第二套简化调度。暂停/恢复、锁结构模板的普通用户远程生成、代理租户 resale `billingKey`、计费明细 UI 和任意 URL 导入也延期；普通画布和开放模板可执行单次生成并写回目标节点，平台管理员保留模板策略绕过。任意 URL 导入会在 SSRF、重定向和 DNS 重绑定防护完成后再开放。
+图片或视频参数不被所选模型支持时，插件不会只因该参数停止任务。视频优先采用参数定义的 `defaultValue` 或允许的 `auto`；图片采用模型目录返回的 `defaultSize/defaultQuality`，当前为 `auto/auto` 的默认 1K 路由。当前模型不可用或没有兼容默认路由时改用同类型目录中 `isDefault` 模型，并在写配置和估价前明确告知“请求值 → 实际值”。估价响应的 `adjustments` 会逐项返回请求值与实际值，同时返回实际图片 `size/quality` 和补齐省略默认值后的完整视频 `videoParams`；Codex 必须在确认价格前展示这些调整。逻辑模型在估价端也会执行同一默认回退，物理模型、缺少权威参数 Schema、没有兼容默认路线或回退后仍非法的配置才会明确失败。
+
+视频剪辑节点使用 `operation=video_composition`。图片、视频和音频素材通常先上传为具有稳定 `mediaId` 的节点并直接连接到剪辑节点；状态返回的节点片段保留 `sourceType=node|workflow_result` 和 `sourceNodeId`，已有 direct-media 片段则按 `sourceType=media/sourceId/mediaId` 原样保留。`output` 与 `tracks` 分别整块替换，因此修改前要读取最新状态，把变化合并进完整块后重传，并携带刚读取到的 `expectedRevision`；服务端只在 revision 未变化时写入，不能静默覆盖网页并发剪辑。输出支持五种比例、720p/1080p 和固定 30fps；不支持的输出请求会保留已有配置，新建时使用 `16:9 / 1080p / 30fps` 并告知用户。最多 4 条画面轨和 4 条音频轨，共 8 条；最多 100 个片段、12 份素材和 10 分钟，超限内容需要拆分，不能静默裁短。`canvas_run_video_composition` 使用稳定 UUID 幂等启动 FFmpeg 静态素材合成；保存返回的 `runId`，再用 `canvas_get_workflow_run` 轮询到终态。响应返回 `runId/nodeId/status`、可选错误、attempts、results 和可选 `canvas`；成功结果首次完成投影时 `canvas` 可带回同步后的画布。两者都要求画布写权限和 `canvas:run`，但不触发 AI 节点、不需要估价或 `quoteToken`，也不扣除任何积分。合成期间把节点所在 Group 折叠或嵌套不会丢弃成片，时间线 revision 变化时迟到结果只进入历史。
+
+通用 AI 节点或 Group/DAG 工作流运行暂不支持，必须等服务端权威 planner、同节点串行租约、冻结计划和持久结果投影完整下沉，不能由 MCP 建立第二套简化调度。专用视频剪辑的静态合成不属于 AI DAG 运行，已经开放。暂停/恢复、锁结构模板的普通用户远程生成、代理租户 resale `billingKey`、计费明细 UI 和任意 URL 导入也延期；普通画布和开放模板可执行单次生成并写回目标节点，平台管理员保留模板策略绕过。任意 URL 导入会在 SSRF、重定向和 DNS 重绑定防护完成后再开放。
 
 ## 更新插件
 
@@ -89,10 +95,14 @@ codex mcp login infinite-canvas
 ## 常见问题
 
 - Codex 中没有 `canvas_list` / `canvas_select`，或提示“当前没有已连接画布”：先检查 `codex mcp get infinite-canvas`。本机命令/stdio 表示旧本地 MCP 正在抢占名称，按完整修复流程清理；远程 URL 正确时完全退出桌面应用再重开并新建对话。
-- 授权请求无效、授权过期或缺少 `canvas:run`：运行 `codex mcp login infinite-canvas`，再从列出画布开始；不要手工编辑授权链接或粘贴 token。
+- 授权请求无效、授权过期或缺少 `canvas:run`：运行 `codex mcp login infinite-canvas`，再从列出画布开始；缺少该 scope 时不能估价、AI 生成或运行/查询视频合成，不要手工编辑授权链接或粘贴 token。
 - 画布选择失效、无权限或结构已变化：重新列出、选择并读取最新状态；不要自动新建同名画布或覆盖整份快照。
 - 幂等键冲突：同一键只能重试完全相同的请求；文件、节点、Prompt、模型、参数或计费账户变化后使用新 UUID。
 - 上传或生成结果未知：查询原 `uploadId`，或用原 `idempotencyKey` 恢复同一请求；不要换键重复上传、生成或扣费。
+- 生成节点 Prompt 没有更新：不要用 `content` 代替 Prompt；使用 `configure_generation.config.prompt` 写入，再读取最新状态。
+- 图片或视频参数不支持：视频采用 `defaultValue` 或允许的 `auto`；图片采用目录返回的 `defaultSize/defaultQuality`，当前为 `auto/auto`。没有兼容默认路由时改用目录默认模型，并先说明替代后的实际配置再估价。
+- 视频剪辑无法配置或合成：确认普通素材节点已有稳定 `mediaId` 且已直接连接，已有 direct-media 的 `sourceId/mediaId` 未丢失，轨道类型与素材类型一致，并检查最多 4 条画面轨 + 4 条音频轨（共 8 条）、100 片段、12 素材和 10 分钟上限；修改单项前读取最新状态，携带 `expectedRevision` 并重传合并后的完整 `output` 或 `tracks`，合成不需要 AI 估价或积分。
+- 视频合成响应未知：用原 `idempotencyKey` 重试启动，或用返回的原 `runId` 调用 `canvas_get_workflow_run` 查询；查询会同步尚未写回的稳定结果，不要创建第二个合成任务。
 - 普通用户不需要 npm。本地 `nuv-canvas-agent@0.1.4` 仅用于开发、私有部署和兼容模式。
 
 更新后可用下面的命令确认 `infinite-canvas` 已显示为远程 HTTP MCP，而不是本机命令：
