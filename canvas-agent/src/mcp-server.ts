@@ -14,6 +14,7 @@ type StartedCanvasAgent = { child: ChildProcess; exited: Promise<CanvasAgentExit
 
 const CANVAS_AGENT_START_TIMEOUT_MS = 30_000;
 const CANVAS_AGENT_PEER_START_GRACE_MS = 5_000;
+const CANVAS_AGENT_RESPONSE_LIMIT_BYTES = 64 * 1024;
 
 export async function startMcpServer() {
     const config = await ensureCanvasAgentServer();
@@ -224,8 +225,52 @@ function registerCanvasTool(server: McpServer, config: CanvasAgentConfig, name: 
 }
 
 async function postCanvasAgentTool(config: CanvasAgentConfig, name: ToolName, input: unknown) {
-    const res = await fetch(`${config.url}/api/tools`, { method: "POST", headers: { "content-type": "application/json", "x-canvas-agent-token": config.token }, body: JSON.stringify({ name, input }) });
-    const body = (await res.json()) as CanvasAgentToolResponse;
-    if (!body.ok) throw new Error(body.error || "tool call failed");
+    let res: Response;
+    try {
+        res = await fetch(`${config.url}/api/tools`, { method: "POST", headers: { "content-type": "application/json", "x-canvas-agent-token": config.token }, body: JSON.stringify({ name, input }) });
+    } catch (error) {
+        throw new Error(`Canvas Agent 连接失败：${errorMessage(error)}`);
+    }
+
+    let raw: string;
+    try {
+        raw = await readBoundedResponse(res);
+    } catch (error) {
+        throw new Error(`Canvas Agent 响应读取失败：${errorMessage(error)}`);
+    }
+    if (!raw.trim()) throw new Error(res.ok ? "Canvas Agent 返回了空响应" : `Canvas Agent 请求失败：HTTP ${res.status}`);
+
+    let parsed: unknown;
+    try {
+        parsed = JSON.parse(raw);
+    } catch {
+        throw new Error(res.ok ? `Canvas Agent 返回了无法识别的响应（HTTP ${res.status}）` : `Canvas Agent 请求失败：HTTP ${res.status}（响应格式无效）`);
+    }
+    if (!parsed || typeof parsed !== "object") throw new Error(`Canvas Agent 返回了无法识别的响应（HTTP ${res.status}）`);
+    const body = parsed as CanvasAgentToolResponse;
+    const responseError = typeof body.error === "string" ? body.error.trim() : "";
+    if (!res.ok) throw new Error(responseError || `Canvas Agent 请求失败：HTTP ${res.status}`);
+    if (!body.ok) throw new Error(responseError || "Canvas Agent 工具调用失败");
     return body.result;
+}
+
+async function readBoundedResponse(res: Response) {
+    const declaredLength = Number(res.headers.get("content-length"));
+    if (Number.isFinite(declaredLength) && declaredLength > CANVAS_AGENT_RESPONSE_LIMIT_BYTES) throw new Error("Canvas Agent 响应过大");
+    if (!res.body) return "";
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let total = 0;
+    let text = "";
+    while (true) {
+        const { done, value } = await reader.read();
+        if (done) return text + decoder.decode();
+        total += value.byteLength;
+        if (total > CANVAS_AGENT_RESPONSE_LIMIT_BYTES) {
+            await reader.cancel().catch(() => undefined);
+            throw new Error("Canvas Agent 响应过大");
+        }
+        text += decoder.decode(value, { stream: true });
+    }
 }

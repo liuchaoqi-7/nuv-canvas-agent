@@ -9,9 +9,10 @@ description: 通过远程 MCP 列出、选择、创建和修改 NUV Canvas 云�
 
 ## 工具选择
 
-- 只使用远程 `infinite-canvas` MCP 的 `canvas_list`、`canvas_select`、`canvas_create` 等工具；工具名可能带 MCP 命名空间前缀，以末段逻辑名称为准。
+- 主站默认使用远程 `infinite-canvas` MCP；用户明确代理站或给出代理域名时，只使用配置 URL 与该域名完全一致的代理 MCP。工具名可能带 MCP 命名空间前缀，以服务器命名空间和末段逻辑名称共同判断。
+- 同时存在主站和代理站 MCP 时，绝不能把主站工具作为代理站失败后的回退。无法确认工具属于哪个 Host 时停止操作，让用户在“设置 → 插件 → MCP 服务器”只启用目标站点后新建对话。
 - 不要调用“当前网页画布”或 `infinite-canvas-local` 的本地兼容工具，也不要通过打开网页、查找插件缓存目录或启动本机 Agent 来建立选择。
-- 远程工具列表中没有 `canvas_list` 时，停止画布操作并检查 `codex plugin list` 与 `codex mcp get infinite-canvas`。若 MCP 显示本机 `command`、`npx` 或 stdio，旧本地 Agent 正在抢占同名服务；若 `marketplace upgrade` 提示不是 Git marketplace，原来源不能刷新。按“常见错误处理”的完整修复流程处理，不要据此声称云端不支持列出或选择画布。
+- 远程工具列表中没有 `canvas_list` 时，停止画布操作。先让用户在 Codex 插件页确认 NUV Studio 已安装并启用，再从“设置 → 插件 → MCP 服务器 → infinite-canvas”完成授权，完全退出并重新打开 Codex 后新建对话。仍缺工具时才检查 `codex plugin list` 与 `codex mcp get infinite-canvas`；若 MCP 显示本机 `command`、`npx` 或 stdio，旧本地 Agent 正在抢占同名服务。按“常见错误处理”的高级修复流程处理，不要据此声称云端不支持列出或选择画布。
 
 ## 工作流
 
@@ -44,6 +45,7 @@ description: 通过远程 MCP 列出、选择、创建和修改 NUV Canvas 云�
 - 修改现有生成配置时使用 `configure_generation`，只提交用户要求改变的字段；显式空字符串可清空支持清空的文本字段。视频公共字段会同步 `videoParams` 中的同义项，公共字段与高级映射同时提交且冲突时以公共字段为准；`videoParams` 本身是完整映射。写入后重新调用 `canvas_get_state` 验证实际配置。后续 `canvas_quote_generation` 和 `canvas_generate` 都必须显式重传该最新状态中的完整 Prompt、模型、路由、常用参数和引用，不要依赖节点已有值自动补齐，也不要只传本次改动字段。
 - 每次生成先创建一个稳定 UUID，并把同一个 `idempotencyKey` 与目标节点、个人或企业计费账户、模型和实际参数传给 `canvas_quote_generation`。优先逐项读取响应 `adjustments` 中的 `field/requested/actual`，并结合返回的实际图片 `size/quality` 或已补齐默认值的完整视频 `videoParams`；有调整时必须先明确告知“请求值 -> 实际值”，不能只展示价格。向用户清楚展示实际参数和价格或价格范围，得到明确确认后，把该 UUID 和返回的短期 `quoteToken` 原样传给 `canvas_generate`；估价、quoteToken、实际执行和节点配置写回均绑定回退后的实际参数。物理模型、缺少权威参数 Schema、没有兼容默认路线或回退后仍非法的配置才停止并说明；估价本身不执行生成或扣费，幂等键、参数变化、令牌过期或价格上涨时必须重新估价确认。
 - `canvas_generate` 支持文本、图片、视频和音频单次生成并写回目标节点。图片 `count` 可按模型能力设置，文本、视频和音频必须为 `1`；视频的 duration/resolution/aspectRatio/声音/水印在公共字段与 `videoParams` 中必须一致。引用素材只传当前画布有权限的稳定 `mediaId`；视频或音频参考当前必须使用逻辑视频模型 selector，不要传 Base64、签名 URL、临时附件 ID 或供应商密钥。
+- 代理站只使用 `canvas_list_generation_models` 返回的逻辑模型 selector。不要询问、显示或提交 `billingKey`，也不要改用物理渠道或平台直付语义；估价展示本站零售价，服务端在执行时自动完成用户零售钱包与代理批发钱包的双层结算。
 - 普通画布和开放模板可以远程生成。锁结构的受保护模板节点会在估价和扣费前被拒绝，应说明需要在画布网页中运行；不要尝试用结构修改绕过。平台管理员仍按服务端现有策略放行。
 - 估价、AI 生成和视频合成运行/查询要求 OAuth `canvas:run`。scope 缺失时说明需要重新登录并授权；不要把它描述成不受限制的扣费授权，服务端仍会检查画布写权限、计费账户、模型权限、余额和并发，静态合成本身不扣费。
 - Remote MCP 首版不开放自动换线；只能使用估价中确认的固定或智能路由结果，实际扣费超过签名最高积分时会在扣费前拒绝并要求重新估价。
@@ -63,13 +65,12 @@ description: 通过远程 MCP 列出、选择、创建和修改 NUV Canvas 云�
 
 - 当前可以在普通画布和开放模板中执行单次 AI 生成并写回节点，也可以运行专用的静态素材视频合成；这不等价于网页画布的 AI 节点、选区或 Group/DAG 工作流运行。通用工作流必须等服务端权威 planner、同节点串行租约、冻结执行计划和持久结果投影完整下沉；不要在 Codex 或 MCP 中实现第二套简化调度器。
 - 节点暂停/恢复、计费明细 UI 和任意 URL 导入当前延期。最终实际扣费以平台请求记录为准，不要把估价当成最终结算。
-- 代理租户的 resale `billingKey` 契约尚未接入 Remote MCP；遇到该计费模式时停止并说明，不要改用显式物理模型或平台直付语义。
 - 本地 Canvas Agent 只用于开发、私有部署和兼容场景。普通用户默认始终使用远程 `infinite-canvas`，不要要求安装 Node.js/npm 或启动本机服务。
 
 ## 常见错误处理
 
-- 缺少 `canvas_list`、`canvas_select`，或工具提示“当前没有已连接画布”：先检查插件和 MCP。若 marketplace 不是 Git 来源，或 `infinite-canvas` 指向旧本地命令，依次执行 `codex plugin remove nuv-canvas@nuv-canvas-agent`、`codex mcp remove infinite-canvas`、`codex plugin marketplace remove nuv-canvas-agent`、`codex plugin marketplace add https://github.com/liuchaoqi-7/nuv-canvas-agent.git --ref main`、`codex plugin add nuv-canvas@nuv-canvas-agent`、`codex mcp get infinite-canvas`、`codex mcp login infinite-canvas`。确认 MCP 为 `streamable_http` 且 URL 是 `https://nuvhub.vip/mcp` 后，完全退出 Codex/ChatGPT 桌面应用（Windows 同时退出系统托盘）再重新打开并新建对话；仍缺工具时先更新 Codex App/CLI。不要改用本地 Agent。
-- “授权请求无效”、未登录、授权失效或缺少 `canvas:run`：先返回 Codex 重新连接；仍失败时运行 `codex mcp login infinite-canvas`，再从 `canvas_list` 开始。缺少该 scope 时不能估价、AI 生成或运行/查询视频合成；不要让用户粘贴 token。
+- 缺少 `canvas_list`、`canvas_select`，或工具提示“当前没有已连接画布”：先检查 Codex 插件页中的 NUV Studio 是否已安装并启用，完成目标站点 MCP 授权后完全退出 Codex/ChatGPT 桌面应用（Windows 同时退出系统托盘），重新打开并新建对话。主站确认 `infinite-canvas` URL 为 `https://nuvhub.vip/mcp`；代理站确认自定义 MCP 的 URL 与 resource 都是用户指定的同一代理 Host，并停用其他 NUV MCP。仍缺工具时再按插件 README 的完整修复流程处理，不要改用本地 Agent 或其他站点。
+- “授权请求无效”、未登录、授权失效或缺少 `canvas:run`：先从 NUV Studio 插件详情点击“授权/登录”，或从“设置 → 插件 → MCP 服务器 → infinite-canvas”重新授权；界面无响应时再运行 `codex mcp login infinite-canvas`，然后从 `canvas_list` 开始。不要让用户粘贴 token。
 - “画布选择已失效”“画布或媒体不存在”“没有所需权限”：重新列出并选择真实画布；不要猜 ID、切换账号或自动新建。
 - “画布结构已变化”：重新读取最新状态，按用户原意重算整批操作并使用新幂等键；不要覆盖并发修改。
 - 生成 Prompt 没有变化或仍为空：检查是否错误使用了 `update_node.content`；生成 Prompt 只能写入 `configure_generation.config.prompt`。重新读取状态确认后再估价。

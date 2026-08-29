@@ -1,6 +1,6 @@
 {
   "name": "nuv-canvas",
-  "version": "0.4.0+codex.20260823155508",
+  "version": "0.4.1+codex.20260829211340",
   "description": "Use NUV Studio remote OAuth MCP to edit cloud canvases, upload media, run AI generation, and compose videos.",
   "author": {
     "name": "NUV"

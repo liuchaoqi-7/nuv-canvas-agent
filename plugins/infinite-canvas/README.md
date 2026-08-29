@@ -1,25 +1,48 @@
 # NUV Studio Codex Plugin
 
-NUV Studio 插件通过远程 OAuth MCP 把 Codex 与 NUV Canvas 云画布连接起来。普通用户不需要安装 Node.js、下载 npm 包、启动本机服务或填写连接地址。
+NUV Studio 插件通过远程 OAuth MCP 把 Codex 与 NUV Canvas 云画布连接起来。主站普通用户不需要安装 Node.js、下载 npm 包、启动本机服务或填写连接地址；代理站用户安装同一个插件后，再按本站域名添加一次远程 MCP。
 
 插件在 Codex 中显示为 **NUV Studio**。安装标识继续使用 `nuv-canvas@nuv-canvas-agent`，以兼容已有安装和升级命令。
 
 ## 安装和登录
 
-添加公开 marketplace 并安装插件：
+先在终端添加一次公开 marketplace：
 
 ```bash
-codex plugin marketplace add https://github.com/liuchaoqi-7/nuv-canvas-agent.git --ref main
+codex plugin marketplace add liuchaoqi-7/nuv-canvas-agent --ref main
+```
+
+然后回到 Codex 插件页，找到 **NUV Studio** 并点击下载或安装。安装后通常会自动跳转到 NUV 网页授权；也可以在插件详情点击“授权/登录”，或到 **设置 → 插件 → MCP 服务器 → infinite-canvas** 手动授权。估价、AI 生成和视频合成运行/查询需要 `canvas:run`；AI 生成可能按确认的估价扣除积分，静态视频合成不扣积分。
+
+授权后新建 Codex 对话。旧对话不会自动加载新工具。插件页无法完成安装时，才使用命令行兜底：
+
+```bash
 codex plugin add nuv-canvas@nuv-canvas-agent
 ```
 
-安装时按提示登录 NUV 并授权画布读取和修改权限。安装或更新后应完全退出 Codex/ChatGPT 桌面应用（Windows 还要从系统托盘退出）再重新打开，最后新建 Codex 对话。仅关闭对话或窗口可能继续复用旧进程中的工具表。估价、AI 生成和视频合成运行/查询还需要 `canvas:run`；AI 生成可能按确认的估价扣除积分，静态视频合成不扣积分。授权未完成、已失效或旧授权缺少该 scope 时可重新登录：
+授权未完成、已失效或旧授权缺少 `canvas:run` 时，先从插件详情或 MCP 服务器设置重新授权；界面没有响应时再运行：
 
 ```bash
 codex mcp login infinite-canvas
 ```
 
-插件固定连接 `https://nuvhub.vip/mcp`，OAuth public client 为 `nuv-codex-public`，凭据由 Codex 管理。普通流程不需要向对话提供账号密码、浏览器会话或任何连接密钥。
+插件内置的 `infinite-canvas` 固定连接主站 `https://nuvhub.vip/mcp`，OAuth public client 为 `nuv-codex-public`，凭据由 Codex 管理。主站普通流程不需要向对话提供账号密码、浏览器会话或任何连接密钥。
+
+### 代理站登录
+
+代理站继续安装同一个 **NUV Studio** 插件，但必须把命令中的域名替换为自己实际登录的代理域名，并使用一个独立 MCP 名称：
+
+```bash
+codex mcp add nuv-agent-your-site \
+  --url https://your-agent.example.com/mcp \
+  --oauth-client-id nuv-codex-public \
+  --oauth-resource https://your-agent.example.com/mcp
+codex mcp login nuv-agent-your-site --scopes canvas:read,canvas:write,canvas:run
+```
+
+授权页必须打开同一个代理域名，并登录该代理站账号。主站与各代理站的授权相互隔离，不能用 `nuvhub.vip` 的登录或 token 操作代理画布。完成后在 **设置 → 插件 → MCP 服务器** 暂时停用主站 `infinite-canvas`，只保留当前代理 MCP 启用，再新建对话；切回主站时反向启用即可，避免两个同名画布工具同时出现。
+
+代理用户不需要查看或填写 Billing Key，也不能改用物理渠道或模型名。插件使用本站公开的逻辑模型估价，显示代理零售价；确认后由服务端同时按零售价结算用户钱包、按批发价结算代理批发钱包。文本、图片、视频和音频单节点生成均适用，静态视频合成仍不扣积分。
 
 ## 选择已有画布
 
@@ -66,7 +89,7 @@ codex mcp login infinite-canvas
 
 视频剪辑节点使用 `operation=video_composition`。图片、视频和音频素材通常先上传为具有稳定 `mediaId` 的节点并直接连接到剪辑节点；状态返回的节点片段保留 `sourceType=node|workflow_result` 和 `sourceNodeId`，已有 direct-media 片段则按 `sourceType=media/sourceId/mediaId` 原样保留。`output` 与 `tracks` 分别整块替换，因此修改前要读取最新状态，把变化合并进完整块后重传，并携带刚读取到的 `expectedRevision`；服务端只在 revision 未变化时写入，不能静默覆盖网页并发剪辑。输出支持五种比例、720p/1080p 和固定 30fps；不支持的输出请求会保留已有配置，新建时使用 `16:9 / 1080p / 30fps` 并告知用户。最多 4 条画面轨和 4 条音频轨，共 8 条；最多 100 个片段、12 份素材和 10 分钟，超限内容需要拆分，不能静默裁短。`canvas_run_video_composition` 使用稳定 UUID 幂等启动 FFmpeg 静态素材合成；保存返回的 `runId`，再用 `canvas_get_workflow_run` 轮询到终态。响应返回 `runId/nodeId/status`、可选错误、attempts、results 和可选 `canvas`；成功结果首次完成投影时 `canvas` 可带回同步后的画布。两者都要求画布写权限和 `canvas:run`，但不触发 AI 节点、不需要估价或 `quoteToken`，也不扣除任何积分。合成期间把节点所在 Group 折叠或嵌套不会丢弃成片，时间线 revision 变化时迟到结果只进入历史。
 
-通用 AI 节点或 Group/DAG 工作流运行暂不支持，必须等服务端权威 planner、同节点串行租约、冻结计划和持久结果投影完整下沉，不能由 MCP 建立第二套简化调度。专用视频剪辑的静态合成不属于 AI DAG 运行，已经开放。暂停/恢复、锁结构模板的普通用户远程生成、代理租户 resale `billingKey`、计费明细 UI 和任意 URL 导入也延期；普通画布和开放模板可执行单次生成并写回目标节点，平台管理员保留模板策略绕过。任意 URL 导入会在 SSRF、重定向和 DNS 重绑定防护完成后再开放。
+通用 AI 节点或 Group/DAG 工作流运行暂不支持，必须等服务端权威 planner、同节点串行租约、冻结计划和持久结果投影完整下沉，不能由 MCP 建立第二套简化调度。专用视频剪辑的静态合成不属于 AI DAG 运行，已经开放。暂停/恢复、锁结构模板的普通用户远程生成、计费明细 UI 和任意 URL 导入仍延期；主站和代理站的普通画布及开放模板都可执行单次生成并写回目标节点，平台主管仍按既有模板策略处理。任意 URL 导入会在 SSRF、重定向和 DNS 重绑定防护完成后再开放。
 
 ## 更新插件
 
@@ -94,8 +117,10 @@ codex mcp login infinite-canvas
 
 ## 常见问题
 
-- Codex 中没有 `canvas_list` / `canvas_select`，或提示“当前没有已连接画布”：先检查 `codex mcp get infinite-canvas`。本机命令/stdio 表示旧本地 MCP 正在抢占名称，按完整修复流程清理；远程 URL 正确时完全退出桌面应用再重开并新建对话。
-- 授权请求无效、授权过期或缺少 `canvas:run`：运行 `codex mcp login infinite-canvas`，再从列出画布开始；缺少该 scope 时不能估价、AI 生成或运行/查询视频合成，不要手工编辑授权链接或粘贴 token。
+- Codex 中没有 `canvas_list` / `canvas_select`，或提示“当前没有已连接画布”：先在插件页确认 NUV Studio 已安装并启用，再完全退出 Codex、重新打开并新建对话。仍缺少时再检查 `codex mcp get infinite-canvas`；本机命令/stdio 表示旧本地 MCP 正在抢占名称。
+- 授权请求无效、授权过期或缺少 `canvas:run`：先从插件详情或“设置 → 插件 → MCP 服务器 → infinite-canvas”重新授权；界面无响应时再运行 `codex mcp login infinite-canvas`。不要手工编辑授权链接或粘贴 token。
+- 代理站授权后仍只看到主站画布：代理 MCP 的 URL 和 `--oauth-resource` 必须都是同一个代理域名；停用主站 `infinite-canvas`，只启用代理 MCP 后新建对话。不要在主站授权页登录代理账号，也不要复用主站 token。
+- 代理站估价提示模型或价格不可用：使用 `canvas_list_generation_models` 返回的本站逻辑模型 selector，不要填写物理渠道、模型名或 Billing Key；仍不可用时由代理运营人员检查该逻辑模型是否上架且零售/批发价是否完整。
 - 画布选择失效、无权限或结构已变化：重新列出、选择并读取最新状态；不要自动新建同名画布或覆盖整份快照。
 - 幂等键冲突：同一键只能重试完全相同的请求；文件、节点、Prompt、模型、参数或计费账户变化后使用新 UUID。
 - 上传或生成结果未知：查询原 `uploadId`，或用原 `idempotencyKey` 恢复同一请求；不要换键重复上传、生成或扣费。

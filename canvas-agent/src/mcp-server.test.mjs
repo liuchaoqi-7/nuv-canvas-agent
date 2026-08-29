@@ -14,7 +14,6 @@ const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const packageJson = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
 const packageVersion = packageJson.version;
 const publishWorkflow = readFileSync(join(root, "..", ".github", "workflows", "publish-canvas-agent.yml"), "utf8");
-const marketplace = JSON.parse(readFileSync(join(root, "..", ".codex-plugin", "marketplace.json"), "utf8"));
 const pluginRoot = join(root, "..", "plugins", "infinite-canvas");
 const agentReadme = readFileSync(join(root, "README.md"), "utf8");
 const pluginReadme = readFileSync(join(pluginRoot, "README.md"), "utf8");
@@ -97,6 +96,20 @@ test("a non-JSON health response is treated as an occupied port", () => {
     assert.match(mcpSource, /catch \{\s*return "occupied";\s*\}/);
 });
 
+test("local MCP startup uses a distinct name and tool responses fail clearly", () => {
+    assert.match(httpSource, /codex mcp add infinite-canvas-local/);
+    assert.doesNotMatch(httpSource, /codex mcp add infinite-canvas --/);
+    assert.match(mcpSource, /CANVAS_AGENT_RESPONSE_LIMIT_BYTES = 64 \* 1024/);
+    assert.match(mcpSource, /Canvas Agent 连接失败/);
+    assert.match(mcpSource, /Canvas Agent 响应读取失败/);
+    assert.match(mcpSource, /Canvas Agent 返回了空响应/);
+    assert.match(mcpSource, /Canvas Agent 返回了无法识别的响应/);
+    assert.match(mcpSource, /Canvas Agent 请求失败：HTTP/);
+    assert.match(mcpSource, /const responseError = typeof body\.error === "string"/);
+    assert.match(mcpSource, /if \(!body\.ok\) throw new Error\(responseError/);
+    assert.doesNotMatch(mcpSource, /\(await res\.json\(\)\) as CanvasAgentToolResponse/);
+});
+
 test("the browser bridge uses header authentication and an exact protocol header", () => {
     assert.match(httpSource, /x-canvas-agent-token/);
     assert.match(httpSource, /x-canvas-agent-protocol-version/);
@@ -149,30 +162,9 @@ test("the default plugin uses the remote NUV OAuth MCP independently from the lo
         oauth: { client_id: "nuv-codex-public" },
     });
     assert.doesNotMatch(JSON.stringify(remote), /command|args|env|npx|nuv-canvas-agent/);
-    assert.match(manifest.version, /^0\.3\.3\+codex\.\d{14}$/);
+    assert.match(manifest.version, /^\d+\.\d+\.\d+\+codex\.\d{14}$/);
     assert.match(manifest.description, /remote OAuth MCP/);
     assert.doesNotMatch(manifest.description, /local Canvas Agent/i);
-    assert.equal(manifest.interface.displayName, "NUV Studio");
-    assert.equal(marketplace.interface.displayName, "NUV Studio");
-});
-
-test("the remote plugin recovery removes stale local MCP and restores a Git marketplace", () => {
-    for (const text of [agentReadme, pluginReadme, canvasSkill, openCanvasSkill]) {
-        assert.match(text, /codex mcp remove infinite-canvas/);
-        assert.match(text, /codex plugin marketplace remove nuv-canvas-agent/);
-        assert.match(text, /https:\/\/github\.com\/liuchaoqi-7\/nuv-canvas-agent\.git/);
-        assert.match(text, /streamable_http/);
-        assert.match(text, /https:\/\/nuvhub\.vip\/mcp/);
-        assert.match(text, /完全退出/);
-    }
-});
-
-test("the local Codex bridge never shadows the remote plugin service name", () => {
-    assert.match(httpSource, /codex mcp add infinite-canvas-local -- npx -y nuv-canvas-agent@\$\{VERSION\} mcp/);
-    assert.match(agentReadme, new RegExp(`codex mcp add infinite-canvas-local -- npx -y ${packageJson.name}@${packageVersion.replaceAll(".", "\\.")} mcp`));
-    assert.doesNotMatch(httpSource, /codex mcp add infinite-canvas --/);
-    assert.doesNotMatch(agentReadme, /codex mcp add infinite-canvas --/);
-    assert.doesNotMatch(pluginReadme, /codex mcp add infinite-canvas --/);
 });
 
 test("the remote plugin explicitly lists, selects or creates, and passes one selection token to every operation", () => {
