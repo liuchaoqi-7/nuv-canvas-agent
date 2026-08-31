@@ -1,13 +1,18 @@
 {
   "name": "nuv-canvas",
-  "version": "0.4.1+codex.20260829211340",
+  "version": "0.4.1+codex.20260831063426",
   "description": "Use NUV Studio remote OAuth MCP to edit cloud canvases, upload media, run AI generation, and compose videos.",
   "author": {
     "name": "NUV"
   },
   "repository": "https://github.com/liuchaoqi-7/nuv-canvas-agent",
   "license": "AGPL-3.0",
-  "keywords": ["infinite-canvas", "canvas", "mcp", "agent"],
+  "keywords": [
+    "infinite-canvas",
+    "canvas",
+    "mcp",
+    "agent"
+  ],
   "skills": "./skills/",
   "mcpServers": "./.mcp.json",
   "interface": {
@@ -16,11 +21,15 @@
     "longDescription": "Connects Codex to NUV Studio through remote OAuth so users can select or create personal and Workspace canvases, edit structures and text boxes, upload attachments, estimate and run text, image, video, or audio generation, and compose uploaded media into video without a local bridge.",
     "developerName": "NUV",
     "category": "Productivity",
-    "capabilities": ["Canvas", "MCP", "OAuth"],
+    "capabilities": [
+      "Canvas",
+      "MCP",
+      "OAuth"
+    ],
     "defaultPrompt": [
-      "列出我的 NUV Canvas 画布",
-      "先列出并选择已有画布，再上传这个附件",
-      "在当前画布估价并生成图片，或把上传素材编排为视频"
+      "\u5217\u51fa\u6211\u7684 NUV Canvas \u753b\u5e03",
+      "\u5148\u5217\u51fa\u5e76\u9009\u62e9\u5df2\u6709\u753b\u5e03\uff0c\u518d\u4e0a\u4f20\u8fd9\u4e2a\u9644\u4ef6",
+      "\u5728\u5f53\u524d\u753b\u5e03\u4f30\u4ef7\u5e76\u751f\u6210\u56fe\u7247\uff0c\u6216\u628a\u4e0a\u4f20\u7d20\u6750\u7f16\u6392\u4e3a\u89c6\u9891"
     ],
     "brandColor": "#2563EB",
     "composerIcon": "./assets/icon.png",
