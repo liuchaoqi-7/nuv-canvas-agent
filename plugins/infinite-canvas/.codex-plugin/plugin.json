@@ -1,7 +1,7 @@
 {
   "name": "nuv-canvas",
-  "version": "0.4.2",
-  "description": "Use NUV Studio remote OAuth MCP to edit cloud canvases, upload media, run AI generation, and compose videos.",
+  "version": "0.4.3",
+  "description": "Use NUV Studio remote OAuth MCP to edit cloud canvases, manage media and templates, and run available workflows without an open browser.",
   "author": {
     "name": "NUV"
   },
@@ -13,7 +13,7 @@
   "interface": {
     "displayName": "NUV Studio",
     "shortDescription": "Create and edit NUV Studio canvases from Codex.",
-    "longDescription": "Connects Codex to NUV Studio through remote OAuth so users can select or create personal and Workspace canvases, edit structures and text boxes, upload attachments, estimate and run text, image, video, or audio generation, and compose uploaded media into video without a local bridge.",
+    "longDescription": "Connects Codex to NUV Studio through remote OAuth to select or create personal and Workspace canvases, edit and undo cloud changes, manage media and templates, share canvases, transfer archives, and estimate and run generation or workflows without an open browser. Available tools and new writes follow the connected server's capabilities, permissions, and rollout settings.",
     "developerName": "NUV",
     "category": "Productivity",
     "capabilities": ["Canvas", "MCP", "OAuth"],

@@ -18,10 +18,11 @@ description: 通过远程 MCP 选择或明确创建 NUV Canvas，并打开对应
 
 1. 没有本对话的有效 `selectionToken` 时，第一步必须调用远程 `canvas_list`，读取用户有权访问的个人和 Workspace 画布；禁止先调用 `canvas_get_state`。
 2. 用户已经明确画布名称或 ID 时，从列表中解析唯一目标并调用 `canvas_select`；目标不唯一时先让用户选择，不要猜测。
-3. 只有用户明确说要新建画布时，才在读取列表后调用 `canvas_create`。没有画布、名称不存在或选择失败时，绝不自动调用 `canvas_create`。
-4. 从 `canvas_select` 或 `canvas_create` 结果取得 `selectionToken`，立即把它显式传给 `canvas_get_state`，确认所选画布和访问权限。
+3. 只有用户明确说要新建画布时，才在读取列表后调用 `canvas_create`。没有画布、名称不存在或选择失败时，绝不自动调用 `canvas_create`。用户明确要求从模板新建时，先用 `canvas_list_templates`（`system/personal/workspace`，团队目录传 `workspaceId`）选定真实模板；必要时用 `canvas_get_template_taxonomy` 读取分类，再调用 `canvas_create_from_template`，传 `templateId/scope=personal|team/idempotencyKey`，团队画布另传 `workspaceId`。这是新建画布，不是插入当前画布；未知结果保持原键和全部参数恢复。
+4. 从 `canvas_select`、`canvas_create` 或 `canvas_create_from_template` 结果取得 `selectionToken`，立即把它显式传给 `canvas_get_state`，确认所选画布和访问权限。
 5. 用户确实要求打开网页时，使用工具返回的 `webUrl` 作为最终地址，通过当前环境可用的浏览器打开能力直接打开；不要自行拼接地址。用户只要求 Codex 修改画布时，不必强制打开网页。
-6. 后续每次 `canvas_get_state` 或 `canvas_apply_ops` 都显式携带同一个 `selectionToken`。用户要求切换画布时重新执行 `canvas_list` 和 `canvas_select`。
+6. 用户接着要求编辑时，若当前连接提供 `canvas_get_editing_capabilities`，先用它发现操作；传可选 `operation` 可查看单项 Schema，无需选择令牌。简单单项可用 `canvas_<操作名>`，多步依赖用原子 `canvas_apply_ops`；单节点/选区复制使用 `copy_selection`，保留子组打外组使用 `group_selection`，已有结果选择/清理使用 `select_node_result/clear_result_history`，原文件下载地址使用 `canvas_download_original`；以当前 Remote MCP 的公开工具 Schema 组织操作，并使用同插件的 `canvas` 技能核对字段。删除节点规范名为 `delete_nodes`，删除一条或多条线为 `disconnect_connections`（传连接 `ids`）；不要使用旧本地桥接的 `delete_node/delete_connections`，也不要为断线删除重建节点。普通组成员删除仍需先解组；仅当用户明确要解组时才提交 `ungroup` → `delete_nodes` 原子批次，否则说明所需结构变化，不自动解组。嵌套普通组解组后，成员仍可能归属父组；提交前核对父链，解组后重读确认，不得自动逐层解组。
+7. 后续每次 `canvas_get_state` 或 `canvas_apply_ops` 都显式携带同一个 `selectionToken`。用户要求切换画布时重新执行 `canvas_list` 和 `canvas_select`。
 
 ## OAuth 与错误
 
@@ -29,3 +30,13 @@ description: 通过远程 MCP 选择或明确创建 NUV Canvas，并打开对应
 - 工具返回“当前没有已连接画布”时，从远程 `canvas_list` 和 `canvas_select` 重新开始，不能回退到本地网页连接；若远程列表工具不可用，按“工具选择”中的连接排查方式停止并说明。
 - 权限不足、画布删除或 `selectionToken` 失效时，说明真实错误并重新列出可访问画布；不要切换到其他账号、站点或自动新建。
 - `selectionToken` 只在工具之间传递，不向用户展示，不保存到文件，也不跨 Codex 对话复用。
+
+## 后续操作
+
+选中画布后，云端编辑、模板插入/保存、分享、媒体派生与已开放的工作流执行都不要求网页保持在线。`canvas` 技能包含完整操作契约；不要因用户关闭网页而切回本机桥接。真实权限仍由服务端判断：普通用户可整体操作已有封包，创建和展开封包仍限平台管理员。新工作流与素材版本写入须由部署开关开放，不能擅自启用。
+
+`undo_edit` 可按原幂等请求撤销有记录的编辑，默认保留 30 天且不覆盖之后的冲突字段；结果未知时先恢复原请求，不能把撤销或重做当成探测提交是否成功的方法。
+
+用户明确要求改画布项目标题时用 `canvas_rename` 携带最新 `expectedTitle`，不改节点标题。完整 LXF/ZIP 导入会新建画布；`canvas_import_archive` 只准备短期上传，直接 PUT 后再按 `archiveId` 查询原结果，不把准备票据当成创建成功。导出/导入详细契约见 `canvas` 技能。
+
+单次生成因秘密 Prompt 或旧模板策略拒绝时，按 `canvas` 技能核对可信工作流入口：权限允许且工具/开关已开放则使用 `canvas_quote_workflow` → 确认费用 → `canvas_run_workflow`，封包使用公开组 ID，无需打开网页。缺工具或开关关闭时说明入口尚未开放，不能通过展开、复制或读隐藏 Prompt 绕过。
