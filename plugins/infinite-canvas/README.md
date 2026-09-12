@@ -1,6 +1,6 @@
 # NUV Studio Codex Plugin
 
-NUV Studio 插件通过远程 OAuth MCP 把 Codex 与 NUV Canvas 云画布连接起来。主站普通用户不需要安装 Node.js、下载 npm 包、启动本机服务或填写连接地址；代理站用户安装同一个插件后，再按本站域名添加一次远程 MCP。
+NUV Studio 插件通过统一远程 OAuth MCP 把 Codex 与 NUV Canvas 云画布连接起来。主站和代理站用户都只需安装同一个插件，不需要安装 Node.js、下载 npm 包、启动本机服务或填写连接地址。
 
 插件在 Codex 中显示为 **NUV Studio**。安装标识继续使用 `nuv-canvas@nuv-canvas-agent`，以兼容已有安装和升级命令。
 
@@ -9,12 +9,12 @@ NUV Studio 插件通过远程 OAuth MCP 把 Codex 与 NUV Canvas 云画布连接
 先在终端添加一次公开 marketplace：
 
 ```bash
-codex plugin marketplace add liuchaoqi-7/nuv-canvas-agent --ref main
+codex plugin marketplace add https://github.com/liuchaoqi-7/nuv-canvas-agent.git --ref main
 ```
 
-然后回到 Codex 插件页，找到 **NUV Studio** 并点击下载或安装。安装后通常会自动跳转到 NUV 网页授权；也可以在插件详情点击“授权/登录”，或到 **设置 → 插件 → MCP 服务器 → infinite-canvas** 手动授权。估价、AI 生成和视频合成运行/查询需要 `canvas:run`；AI 生成可能按确认的估价扣除积分，静态视频合成不扣积分。
+然后回到 Codex 插件页，找到 **NUV Studio** 并点击下载或安装。安装后通常会自动跳转到 NUV 网页授权；在账号选择页选中当前要使用的主站或代理站账号，再点击“允许访问”。也可以在插件详情点击“授权/登录”，或到 **设置 → 插件 → MCP 服务器 → infinite-canvas** 手动授权。估价、AI 生成和视频合成运行/查询需要 `canvas:run`；AI 生成可能按确认的估价扣除积分，静态视频合成不扣积分。
 
-授权后新建 Codex 对话。旧对话不会自动加载新工具。插件页无法完成安装时，才使用命令行兜底：
+授权后建议新建 Codex 对话验证工具；仍缺少时再重开 Codex。插件页无法完成安装时，才使用命令行兜底：
 
 ```bash
 codex plugin add nuv-canvas@nuv-canvas-agent
@@ -23,28 +23,42 @@ codex plugin add nuv-canvas@nuv-canvas-agent
 授权未完成、已失效或旧授权缺少 `canvas:run` 时，先从插件详情或 MCP 服务器设置重新授权；界面没有响应时再运行：
 
 ```bash
-codex mcp login infinite-canvas
+codex mcp login infinite-canvas --scopes canvas:read,canvas:write,canvas:run
 ```
 
-插件内置的 `infinite-canvas` 固定连接主站 `https://nuvhub.vip/mcp`，OAuth public client 为 `nuv-codex-public`，凭据由 Codex 管理。主站普通流程不需要向对话提供账号密码、浏览器会话或任何连接密钥。
+插件内置的 `infinite-canvas` 连接统一入口 `https://nuvhub.vip/mcp`，OAuth public client 为 `nuv-codex-public`，凭据由 Codex 管理。网页授权会列出这个浏览器已经验证的主站和代理站账号；每次授权只绑定本次选中的一个站点账号，令牌不能在运行时切换 tenant。普通流程不需要向对话提供账号密码、浏览器会话或任何连接密钥。
 
-### 代理站登录
+### 选择主站或代理站账号
 
-代理站继续安装同一个 **NUV Studio** 插件，但必须把命令中的域名替换为自己实际登录的代理域名，并使用一个独立 MCP 名称：
+同一个浏览器可以同时保留不同站点的登录状态。支持账号发现的新版服务端会在代理站登录或注册成功后，通过顶层跳转登记这个浏览器的账号，再返回原站页面；账号选择页也会逐站检查已开放的代理域名及别名，未登录站点直接跳过，不弹登录框。同一个邮箱在不同站点仍是两个独立账号，不会自动合并。该服务端更新目前列入待测试，插件的统一 MCP 地址无需改变。
+
+未完成自动检测时可重试或跳过，继续授权已有有效账号；站点网络页面无法打开时，使用浏览器后退返回账号选择页。手动输入域名和失效账号的“重新登录”入口收在“高级选项”，旧服务端仍使用原来的域名输入入口。手动验证未登录的站点时仍需先登录，完成后自动回到原授权事务。
+
+切换站点或账号时，从插件详情或 MCP 设置重新授权并重新选择，然后新建 Codex 对话。旧 OAuth grant 和已经打开的对话不会自动切换账号。
+
+退出网页登录、改密或原会话到期会使对应候选账号失效；已签发的 MCP 授权仍按自身到期与撤销状态生效，不因退出网页自动撤销。账号禁用和站点业务关闭继续在 MCP 请求时校验。
+
+也可以在任一站点的画布右下角 **Agent → 本机 → 连接** 复制完整配置命令。主站命令连接统一入口，网页授权时可选择已验证的主站或代理站账号；代理站命令只固定授权当前代理站。下面是代理站的等价命令示例：
 
 ```bash
-codex mcp add nuv-agent-your-site \
-  --url https://your-agent.example.com/mcp \
-  --oauth-client-id nuv-codex-public \
-  --oauth-resource https://your-agent.example.com/mcp
-codex mcp login nuv-agent-your-site --scopes canvas:read,canvas:write,canvas:run
+codex mcp add nuv-site-your-agent-example-com --url https://your-agent.example.com/mcp --oauth-client-id nuv-codex-public --oauth-resource https://your-agent.example.com/mcp
+codex mcp login nuv-site-your-agent-example-com --scopes canvas:read,canvas:write,canvas:run
 ```
 
-授权页必须打开同一个代理域名，并登录该代理站账号。主站与各代理站的授权相互隔离，不能用 `nuvhub.vip` 的登录或 token 操作代理画布。完成后在 **设置 → 插件 → MCP 服务器** 暂时停用主站 `infinite-canvas`，只保留当前代理 MCP 启用，再新建对话；切回主站时反向启用即可，避免两个同名画布工具同时出现。
+两行命令按顺序分别执行，第一行成功后再执行第二行；示例域名替换为真实代理域名，优先复制画布面板命令。添加时如已完成授权，第二行用于确认或补齐授权。直连不要求额外安装 marketplace 插件，连接教程中“本地 Agent 未连接”仅指高级桥接，不代表远程 MCP 断开。
+
+代理站直连的 URL、OAuth resource 和授权页必须使用同一个站点域名，并使用独立 MCP 名称。使用代理站直连 MCP 时，先在设置中确认目标 MCP；不需要同时操作其他站点时可暂时停用其他 NUV 连接。主站手动命令与插件内置 `infinite-canvas` 都连接统一入口，日常任选其一；保留多站点连接时，每次指令明确 MCP 名称、站点与画布。
 
 代理用户不需要查看或填写 Billing Key，也不能改用物理渠道或模型名。插件使用本站公开的逻辑模型估价，显示代理零售价；确认后由服务端同时按零售价结算用户钱包、按批发价结算代理批发钱包。文本、图片、视频和音频单节点生成均适用，静态视频合成仍不扣积分。
 
 ## 选择已有画布
+
+插件的 `infinite-canvas` 和手动添加的 `nuv-site-*` 任选一种，已有连接成功就沿用。多个站点同时连接时，指明本次 MCP 名称和站点域名；返回 `webUrl` 后核对目标，不自动跨站回退：
+
+```text
+使用已授权的 <MCP名称>，选择 <站点域名> 的画布 <canvas-id>，读取并核对结构，不新建画布
+```
+
 
 直接在 Codex 中说：
 
@@ -73,9 +87,9 @@ codex mcp login nuv-agent-your-site --scopes canvas:read,canvas:write,canvas:run
 
 - 列出个人和 Workspace 画布。
 - 选择已有画布或按明确请求创建画布。
-- 读取允许远程展示的节点、连线、平级 Group、常用生成配置、稳定媒体引用、近期结果和个人视口。
+- 读取允许远程展示的节点、连线、Group 与封包公开端口、常用生成配置、稳定媒体引用、近期结果和个人视口。
 - 列出当前站点公开的模型候选 selector、图片档位与视频参数 schema；所选计费账户是否可用最终由估价校验。
-- 原子创建、更新、移动、删除和连接节点，管理平级 Group，切换画布背景，并配置生成 Prompt、模型、线路与常用参数。
+- 原子创建、更新、移动、删除和连接节点，管理普通 Group 和完整封包（整体移动、同图/跨图复制、改名、颜色和删除），切换画布背景，并配置生成 Prompt、模型、线路与常用参数。
 - 创建和设置卡片或透明文本框，包括横排/竖排、字号和文字颜色。
 - 设置当前账号的个人视口，不影响其他 Workspace 成员。
 - 把 Codex 中的图片、视频和音频附件分片直传对象存储，放置为媒体节点，或替换同类型节点的媒体。
@@ -83,64 +97,82 @@ codex mcp login nuv-agent-your-site --scopes canvas:read,canvas:write,canvas:run
 - 使用模型与路由、图片尺寸/质量/数量、视频时长/清晰度/声音/水印、音频音色/格式/语速/朗读指令等常用参数；实际可用项以模型能力为准。
 - 创建视频剪辑节点，把直连的稳定图片、视频和音频素材编排为最长 10 分钟的多轨时间线，并执行不计费的静态 MP4 合成。
 
-附件上传不会把 Base64 或文件字节塞进 MCP。插件先建立与所选画布绑定的上传会话，再让 Codex 把分片直接 PUT 到短期地址，最后以 ETag 完成校验并取得稳定 `mediaId`。新建媒体节点需要位置；替换必须引用当前状态中的真实节点 ID 且媒体类型相同。生成 Prompt 使用 `configure_generation`，不能用文本正文 `content` 代替；视频配置会双向同步 `seconds↔duration`、`videoQuality↔resolution`、`size↔aspectRatio`、声音和水印的公共/高级字段，同时提交冲突值时公共字段优先。配置后重新读取状态，估价与生成显式重传完整实际配置；这两个执行接口仍会拒绝调用方直接提交的冲突值。生成前会先创建稳定 UUID，用它估价并让用户确认，再把同一 `idempotencyKey` 和短期签名 `quoteToken` 交给生成工具；幂等键或参数变化、令牌过期、当前最高价格超过已确认上限时会要求重新估价。首版不开放自动换线，实际扣费也不能超过签名上限。AI 生成和视频合成运行/查询都需要 OAuth `canvas:run`。
+附件上传不会把 Base64 或文件字节塞进 MCP。插件先建立与所选画布绑定的上传会话，再让 Codex 把分片直接 PUT 到短期地址，最后以 ETag 完成校验并取得稳定 `mediaId`。新建媒体节点需要位置；替换必须引用当前状态中的真实节点 ID 且媒体类型相同。生成 Prompt 使用 `configure_generation`，不能用文本正文 `content` 代替；视频配置会双向同步 `seconds↔duration`、`videoQuality↔resolution`、`size↔aspectRatio`、声音和水印的公共/高级字段，同时提交冲突值时公共字段优先。切换模型时使用新模型默认路线和参数，切换路线时保留仍有效的参数并修正失效项，在一次配置中提交完整合法组合；不要只改模型而留下旧路线和旧质量。`configure_generation` 的 `count` 仅图片可传，其他节点配置省略（生成接口的非图片 `count` 仍为 1）。配置后重新读取状态，估价与生成显式重传完整实际配置；这两个执行接口仍会拒绝调用方直接提交的冲突值。生成前会先创建稳定 UUID，用它估价并让用户确认，再把同一 `idempotencyKey` 和短期签名 `quoteToken` 交给生成工具；幂等键或参数变化、令牌过期、当前最高价格超过已确认上限时会要求重新估价。不开放客户端自行跨路线循环，实际扣费不能超过签名上限。同一路线候选恢复由服务端已部署策略处理，不等于 Codex 再发起一次生成；视频仍单次提交。AI 生成和视频合成运行/查询都需要 OAuth `canvas:run`。
 
-图片或视频参数不被所选模型支持时，插件不会只因该参数停止任务。视频优先采用参数定义的 `defaultValue` 或允许的 `auto`；图片采用模型目录返回的 `defaultSize/defaultQuality`，当前为 `auto/auto` 的默认 1K 路由。当前模型不可用或没有兼容默认路由时改用同类型目录中 `isDefault` 模型，并在写配置和估价前明确告知“请求值 → 实际值”。估价响应的 `adjustments` 会逐项返回请求值与实际值，同时返回实际图片 `size/quality` 和补齐省略默认值后的完整视频 `videoParams`；Codex 必须在确认价格前展示这些调整。逻辑模型在估价端也会执行同一默认回退，物理模型、缺少权威参数 Schema、没有兼容默认路线或回退后仍非法的配置才会明确失败。
+图片或视频参数不被所选模型支持时，插件不会只因该参数停止任务。视频优先采用参数定义的 `defaultValue` 或允许的 `auto`；图片采用模型目录返回的 `defaultSize/defaultQuality`，若返回 `auto`，实际默认值由估价响应解析确认，不能据此假定质量或分辨率。当前模型不可用或没有兼容默认路由时改用同类型目录中 `isDefault` 模型，并在写配置和估价前明确告知“请求值 → 实际值”。估价响应的 `adjustments` 会逐项返回请求值与实际值，同时返回实际图片 `size/quality` 和补齐省略默认值后的完整视频 `videoParams`；Codex 必须在确认价格前展示这些调整。逻辑模型在估价端也会执行同一默认回退，物理模型、缺少权威参数 Schema、没有兼容默认路线或回退后仍非法的配置才会明确失败。
 
-视频剪辑节点使用 `operation=video_composition`。图片、视频和音频素材通常先上传为具有稳定 `mediaId` 的节点并直接连接到剪辑节点；状态返回的节点片段保留 `sourceType=node|workflow_result` 和 `sourceNodeId`，已有 direct-media 片段则按 `sourceType=media/sourceId/mediaId` 原样保留。`output` 与 `tracks` 分别整块替换，因此修改前要读取最新状态，把变化合并进完整块后重传，并携带刚读取到的 `expectedRevision`；服务端只在 revision 未变化时写入，不能静默覆盖网页并发剪辑。输出支持五种比例、720p/1080p 和固定 30fps；不支持的输出请求会保留已有配置，新建时使用 `16:9 / 1080p / 30fps` 并告知用户。最多 4 条画面轨和 4 条音频轨，共 8 条；最多 100 个片段、12 份素材和 10 分钟，超限内容需要拆分，不能静默裁短。`canvas_run_video_composition` 使用稳定 UUID 幂等启动 FFmpeg 静态素材合成；保存返回的 `runId`，再用 `canvas_get_workflow_run` 轮询到终态。响应返回 `runId/nodeId/status`、可选错误、attempts、results 和可选 `canvas`；成功结果首次完成投影时 `canvas` 可带回同步后的画布。两者都要求画布写权限和 `canvas:run`，但不触发 AI 节点、不需要估价或 `quoteToken`，也不扣除任何积分。合成期间把节点所在 Group 折叠或嵌套不会丢弃成片，时间线 revision 变化时迟到结果只进入历史。
+视频剪辑节点使用 `operation=video_composition`。图片、视频和音频素材通常先上传为具有稳定 `mediaId` 的节点并直接连接到剪辑节点；状态返回的节点片段保留 `sourceType=node|workflow_result` 和 `sourceNodeId`，已有 direct-media 片段则按 `sourceType=media/sourceId/mediaId` 原样保留。`output` 与 `tracks` 分别整块替换，因此修改前要读取最新状态，把变化合并进完整块后重传，并携带刚读取到的 `expectedRevision`；服务端只在 revision 未变化时写入，不能静默覆盖网页并发剪辑。输出支持五种比例、720p/1080p；V1 为 30fps，V2 支持 24/30/60fps，24/60 需要服务端已开放新版写入，省略 fps 保留当前值。读取旧配置或切换帧率不会重写旧片段时间，新增编辑使用整数微秒帧边界；不支持的输出请求会保留已有配置，新建时使用 `16:9 / 1080p / 30fps` 并告知用户。最多 4 条画面轨和 4 条音频轨，共 8 条；最多 100 个片段、12 份素材和 10 分钟，超限内容需要拆分，不能静默裁短。`canvas_run_video_composition` 使用稳定 UUID 幂等启动 FFmpeg 静态素材合成；保存返回的 `runId`，再用 `canvas_get_workflow_run` 轮询到终态。响应返回 `runId/nodeId/status`、可选错误、attempts、results 和可选 `canvas`；成功结果首次完成投影时 `canvas` 可带回同步后的画布。两者都要求画布写权限和 `canvas:run`，但不触发 AI 节点、不需要估价或 `quoteToken`，也不扣除任何积分。合成期间把节点所在 Group 折叠或嵌套不会丢弃成片，时间线 revision 变化时迟到结果只进入历史。
 
-通用 AI 节点或 Group/DAG 工作流运行暂不支持，必须等服务端权威 planner、同节点串行租约、冻结计划和持久结果投影完整下沉，不能由 MCP 建立第二套简化调度。专用视频剪辑的静态合成不属于 AI DAG 运行，已经开放。暂停/恢复、锁结构模板的普通用户远程生成、计费明细 UI 和任意 URL 导入仍延期；主站和代理站的普通画布及开放模板都可执行单次生成并写回目标节点，平台主管仍按既有模板策略处理。任意 URL 导入会在 SSRF、重定向和 DNS 重绑定防护完成后再开放。
+通用 AI 节点或 Group/DAG 工作流运行暂不支持，必须等服务端权威 planner、同节点串行租约、冻结计划和持久结果投影完整下沉，不能由 MCP 建立第二套简化调度。专用视频剪辑的静态合成不属于 AI DAG 运行，已经开放。暂停/恢复、计费明细 UI 和任意 URL 导入仍延期；模板节点是否可远程生成由服务端策略决定，不能仅因锁结构一概拒绝。秘密 Prompt 节点以及缺少新策略的旧受保护模板仍可能被拒绝，应使用网页原有运行流程，不通过复制或改结构绕过。任意 URL 导入会在 SSRF、重定向和 DNS 重绑定防护完成后再开放。
+
+## 写入确认与兼容处理
+
+- 操作名和字段使用公开工具 Schema 的原始名称，JSON 的 `connect_nodes` 不含 Markdown 转义反斜杠。连线前读取当前节点和连线，目标连接已存在时不重复添加。普通连线只需真实的来源、目标节点 ID；`inputIndex` 仅用于图片拼接格子，连线 ID 可由服务端稳定生成。
+- 每批操作使用稳定幂等键；结果未知时用原键和完全相同的参数恢复，成功后重新读取确认。旧服务端的“画布结构已变化”也可能表示重复连线、节点不存在或字段不适用于该类型，不能仅凭提示认定插件版本过期。先核对实际落盘结果，再决定是否修正参数。
+- 多画布分别维护选择凭证与读取基线，同图有依赖的操作顺序提交。跨图 `copy_group` 的主选择凭证属于目标，`sourceSelectionToken` 属于来源；先修改来源再复制时分两批，确认修改后再复制。
+- 封包保持完整，连接使用状态返回的公开 ports；不猜隐藏节点或端口。普通外层组解组保留子封包，`delete_group` 则删除整包及成员。远程工具不创建封包或切换折叠状态。
+- `canvas_apply_ops` 在旧服务端可能返回错误的零视口，以 `canvas_get_state` 重新读取的个人视口为准，不把响应零值写回。
+- 旧服务端的静态合成存在任务成功、回执却报“远程画布请求格式错误”的缺陷。保留原幂等键和 runId 查询、读取节点结果，不换键重做；持续报错需要服务端修复。插件兼容说明能减少误操作，不能代替该服务端修复。
 
 ## 更新插件
 
-Git marketplace 已正常配置时，可以快速升级并重装：
+连接已正常但连线或写入失败时，先核对实际落盘、参数和服务端错误；不默认重装插件。当前站点直连不依赖 marketplace 更新。
+
+确需更新时先核对来源和安装状态：
+
+```bash
+codex plugin marketplace list --json
+codex plugin list
+```
+
+只有 Git 来源支持升级：
 
 ```bash
 codex plugin marketplace upgrade nuv-canvas-agent
-codex plugin remove nuv-canvas@nuv-canvas-agent
-codex plugin add nuv-canvas@nuv-canvas-agent
 ```
 
-如果升级提示“不是已配置的 Git marketplace”，或重装后仍没有 `canvas_list` / `canvas_select`，执行一次完整修复。该流程会移除可能抢占同名服务的旧本地 MCP，再从明确的 Git 地址重新注册插件：
+成功后在插件页检查更新；确认仍使用旧内容且需要重新安装时，才顺序执行以下命令，前一步成功再继续：
 
 ```bash
 codex plugin remove nuv-canvas@nuv-canvas-agent
-codex mcp remove infinite-canvas
+codex plugin add nuv-canvas@nuv-canvas-agent
+```
+
+出现“不是已配置的 Git marketplace”说明来源可能是本地路径或旧快照，重复 remove/add 插件仍会使用旧来源。确认要将该 NUV 来源改为 Git 后，先卸载这份插件，再移除存在的同名来源并重新添加；没有该来源时跳过移除，其他 marketplace 保持不动。如果该来源还有其他已安装插件，或命令提示依赖冲突，先停止核对，不批量卸载其他插件：
+
+```bash
+codex plugin remove nuv-canvas@nuv-canvas-agent
 codex plugin marketplace remove nuv-canvas-agent
 codex plugin marketplace add https://github.com/liuchaoqi-7/nuv-canvas-agent.git --ref main
 codex plugin add nuv-canvas@nuv-canvas-agent
-codex mcp get infinite-canvas
-codex mcp login infinite-canvas
 ```
 
-`codex mcp remove infinite-canvas` 在这里专门清理旧版曾注册的本地 `npx`/stdio 服务；未找到时可继续。修复后 `codex mcp get infinite-canvas` 必须显示 `transport: streamable_http` 和 `https://nuvhub.vip/mcp`，不能显示 `command`、`npx` 或 `stdio`。然后完全退出桌面应用并重新打开，再新建对话。
+不要默认删除已有 MCP 或 OAuth 配置。安装后新建对话验证 `canvas_list` / `canvas_select`，仍未加载再完全退出 Codex 并重新打开。
+
+命令按本机 Codex CLI 0.153.4 的 `--help` 核对；旧版不识别 `plugin` 或 OAuth 参数时需先更新 Codex。各命令独立一行，不依赖 bash/zsh 的续行语法。
 
 ## 常见问题
 
-- Codex 中没有 `canvas_list` / `canvas_select`，或提示“当前没有已连接画布”：先在插件页确认 NUV Studio 已安装并启用，再完全退出 Codex、重新打开并新建对话。仍缺少时再检查 `codex mcp get infinite-canvas`；本机命令/stdio 表示旧本地 MCP 正在抢占名称。
+- 没有 `canvas_list` / `canvas_select`：插件方式检查安装、启用和插件详情的 MCP；直连方式检查对应 `nuv-site-*` 配置与授权，不要求额外装插件。新建对话验收，仍缺工具再重开 Codex。“当前没有已连接画布”应先通过远程列表和选择工具建立选择，不回退本机桥接。
 - 授权请求无效、授权过期或缺少 `canvas:run`：先从插件详情或“设置 → 插件 → MCP 服务器 → infinite-canvas”重新授权；界面无响应时再运行 `codex mcp login infinite-canvas`。不要手工编辑授权链接或粘贴 token。
-- 代理站授权后仍只看到主站画布：代理 MCP 的 URL 和 `--oauth-resource` 必须都是同一个代理域名；停用主站 `infinite-canvas`，只启用代理 MCP 后新建对话。不要在主站授权页登录代理账号，也不要复用主站 token。
+- 授权后看到的不是目标站点画布：从插件详情或 MCP 设置重新授权，在账号选择页选中正确的主站或代理站账号，再新建对话。若使用固定站点的直连 MCP，确认 URL 与 `--oauth-resource` 都是同一个目标域名，并只启用该 MCP。
 - 代理站估价提示模型或价格不可用：使用 `canvas_list_generation_models` 返回的本站逻辑模型 selector，不要填写物理渠道、模型名或 Billing Key；仍不可用时由代理运营人员检查该逻辑模型是否上架且零售/批发价是否完整。
-- 画布选择失效、无权限或结构已变化：重新列出、选择并读取最新状态；不要自动新建同名画布或覆盖整份快照。
+- 画布选择失效或无权限：重新列出、选择并读取最新状态；不要自动新建同名画布。结构已变化则先按上方“写入确认与兼容处理”核对参数和落盘结果，不反复重装或覆盖整份快照。
 - 幂等键冲突：同一键只能重试完全相同的请求；文件、节点、Prompt、模型、参数或计费账户变化后使用新 UUID。
 - 上传或生成结果未知：查询原 `uploadId`，或用原 `idempotencyKey` 恢复同一请求；不要换键重复上传、生成或扣费。
 - 生成节点 Prompt 没有更新：不要用 `content` 代替 Prompt；使用 `configure_generation.config.prompt` 写入，再读取最新状态。
-- 图片或视频参数不支持：视频采用 `defaultValue` 或允许的 `auto`；图片采用目录返回的 `defaultSize/defaultQuality`，当前为 `auto/auto`。没有兼容默认路由时改用目录默认模型，并先说明替代后的实际配置再估价。
+- 图片或视频参数不支持：视频采用 `defaultValue` 或允许的 `auto`；图片采用目录返回的 `defaultSize/defaultQuality`，`auto` 由估价返回实际默认值。没有兼容默认路由时改用目录默认模型，并先说明替代后的实际配置再估价。
 - 视频剪辑无法配置或合成：确认普通素材节点已有稳定 `mediaId` 且已直接连接，已有 direct-media 的 `sourceId/mediaId` 未丢失，轨道类型与素材类型一致，并检查最多 4 条画面轨 + 4 条音频轨（共 8 条）、100 片段、12 素材和 10 分钟上限；修改单项前读取最新状态，携带 `expectedRevision` 并重传合并后的完整 `output` 或 `tracks`，合成不需要 AI 估价或积分。
 - 视频合成响应未知：用原 `idempotencyKey` 重试启动，或用返回的原 `runId` 调用 `canvas_get_workflow_run` 查询；查询会同步尚未写回的稳定结果，不要创建第二个合成任务。
 - 普通用户不需要 npm。本地 `nuv-canvas-agent@0.1.4` 仅用于开发、私有部署和兼容模式。
 
-更新后可用下面的命令确认 `infinite-canvas` 已显示为远程 HTTP MCP，而不是本机命令：
-
-```bash
-codex mcp get infinite-canvas
-```
-
 ## 连接故障排查
 
-- `marketplace upgrade` 提示“不是已配置的 Git marketplace”时，不能继续从原快照反复 remove/add 插件；按完整修复流程删除该 marketplace，并用完整 Git URL 重加。
-- 授权页显示“授权请求无效”时，先完成插件修复，再运行 `codex mcp login infinite-canvas`。服务端兼容值完全相同的重复 `resource`，但会继续拒绝冲突参数。
-- Codex 提示“当前没有已连接画布”或声称缺少 `canvas_list` / `canvas_select` 时，用 `codex plugin list` 和 `codex mcp get infinite-canvas` 确认插件为 enabled、MCP 为远程 streamable HTTP。若显示本机 `command`、`npx` 或 stdio，清理同名旧本地 MCP；若远程配置正确，完全退出桌面应用并重开后新建对话。仍缺工具时先更新 Codex App/CLI，再提供这两条命令的脱敏输出排查。
+- 先区分缺少工具、OAuth 失败和有工具但读写失败。读写失败按“写入确认与兼容处理”核对，不把通用错误当成插件版本过期。
+- `codex mcp get <名称>` 用于检查手动注册的 MCP；查不到插件内置项不等于插件失效，要结合插件详情和对话实际工具列表。只有确认 `infinite-canvas` 是旧 `npx/stdio` 手动配置、用户已改用远程插件时，才清理这一条同名旧配置，正常远程配置保持不动。
+- 授权无效时先在当前 MCP 设置重新授权，命令行可用 `codex mcp login <名称> --scopes canvas:read,canvas:write,canvas:run`。直连使用真实 `nuv-site-*` 名称，不能误登插件连接；服务端拒绝冲突 resource 时需核对 URL 和授权资源，不手工编辑授权链接或粘贴 token。
+- 多画布/多进程各自维护选择和幂等身份；同图有依赖步骤顺序确认。服务端修复未部署前，更新插件说明不能根治连线或回执故障。
+- 非视频同路线候选恢复共用首次上游提交起的 120 秒窗口：首候选遇可恢复错误或明确渠道失败复试一次，后续按优先级各试一次；鉴权或模型不可用直接后移。已受理未终结或已存结果继续恢复原任务，视频仍单次提交。Codex 不另建候选循环，实际情况查看服务端请求记录。
 - 普通远程模式不需要安装或更新 npm。只有显式配置 `infinite-canvas-local` 时才使用下面的本地 Agent。
 
 ## 本地高级模式
@@ -151,4 +183,4 @@ codex mcp get infinite-canvas
 codex mcp add infinite-canvas-local -- npx -y nuv-canvas-agent@0.1.4 mcp
 ```
 
-本地 Agent 的启动、诊断、修复和连接安全说明见 npm 包 README。只有用户明确要求本机模式时才应使用 `infinite-canvas-local`；默认始终使用远程 `infinite-canvas`。
+本地 Agent 的启动、诊断、修复和连接安全说明见 npm 包 README。只有用户明确要求本机模式时才应使用 `infinite-canvas-local`；默认使用已选定的远程 `infinite-canvas` 或 `nuv-site-*`。

@@ -17,7 +17,7 @@ codex plugin marketplace add https://github.com/liuchaoqi-7/nuv-canvas-agent.git
 codex plugin add nuv-canvas@nuv-canvas-agent
 ```
 
-After installation, fully quit and reopen the Codex/ChatGPT desktop app before starting a new conversation. On Windows, exit it from the system tray as well. If `canvas_list` is still missing, follow the complete recovery flow in [plugins/infinite-canvas/README.md](plugins/infinite-canvas/README.md); an old global `infinite-canvas` stdio MCP can otherwise override the plugin's Remote MCP.
+After installation, start a new Codex conversation and confirm that `canvas_list` is available. If tools are still missing, fully quit and reopen Codex (including the Windows system tray), then follow the connection-specific checks in [plugins/infinite-canvas/README.md](plugins/infinite-canvas/README.md). A canvas write error alone does not mean the plugin needs reinstalling.
 
 The first canvas request opens the NUV OAuth authorization flow. Ask Codex to list your canvases, select an existing personal or Workspace canvas, then edit its structure, upload media, estimate generation costs, or generate text, images, video, and audio into a node. See [plugins/infinite-canvas/README.md](plugins/infinite-canvas/README.md) for commands, capabilities, and update instructions.
 

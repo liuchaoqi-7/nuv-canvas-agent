@@ -5,14 +5,14 @@ description: 通过远程 MCP 选择或明确创建 NUV Canvas，并打开对应
 
 # Open NUV Canvas
 
-当用户要求打开、进入或使用 NUV Canvas 时，通过 NUV Studio 插件的远程 `infinite-canvas` MCP 选择云端画布。不要要求用户启动本机服务、填写地址或复制密钥，也不要通过网页按钮代替工具选择。
+当用户要求打开、进入或使用 NUV Canvas 时，通过用户已选定的远程 NUV MCP（插件 `infinite-canvas` 或直连 `nuv-site-*`） 选择云端画布。不要要求用户启动本机服务、填写地址或复制密钥，也不要通过网页按钮代替工具选择。
 
 ## 工具选择
 
-- 主站使用远程 `infinite-canvas` MCP；用户明确代理站或代理域名时，只使用配置 URL 与该 Host 完全一致的代理 MCP。工具名可能带 MCP 命名空间前缀，要同时核对服务器命名空间与 `canvas_list`、`canvas_select`、`canvas_create` 等末段逻辑名称。
-- 主站和代理 MCP 同时存在时不得静默跨站回退。无法确认工具所属 Host 时，让用户只启用目标站点 MCP 并新建对话后再继续。
+- 沿用用户已选定的远程连接：插件内置 `infinite-canvas` 或画布连接教程创建的 `nuv-site-*`。直连无需额外安装 marketplace 插件；没有明确连接时默认使用插件内置的统一远程 `infinite-canvas` MCP；一次 OAuth grant 只绑定授权页选中的一个主站或代理站账号。用户明确站点时沿用本次网页授权的选择，并在 `canvas_select` 或 `canvas_create` 返回 `webUrl` 后核对 Host；不能按邮箱猜测。
+- 当前 grant 不属于目标站点时停止操作，在当前 MCP 设置重新授权并核对正确账号；统一网关通过网页账号选择页选择，再新建对话验收。用户明确的 `nuv-site-*` 直连必须沿用它的配置和授权；主站手动连接仍使用统一网关账号选择，代理直连固定该代理站。重新授权命令使用实际 MCP 名称；不得在统一入口与直连服务器之间静默跨站回退。
 - 不要使用“当前网页画布”或 `infinite-canvas-local` 的本地兼容接口，也不要检查本地插件缓存来代替远程选择。
-- 远程工具列表没有 `canvas_list` 时，停止画布操作。先让用户在 Codex 插件页确认 NUV Studio 已安装并启用，再从“设置 → 插件 → MCP 服务器 → infinite-canvas”完成授权，完全退出桌面应用后重新打开并新建对话。仍缺工具时才检查 `codex plugin list` 与 `codex mcp get infinite-canvas`；若 MCP 显示本机 command 或 stdio，再按插件文档清理同名旧本地 MCP。不要调用 `canvas_get_state`，也不要声称远程 MCP 缺少画布选择能力。
+- 远程工具列表没有 `canvas_list` 时停止画布操作。插件方式检查安装、启用及插件详情中的 MCP；直连方式检查对应 `nuv-site-*` 配置和授权，不要求另装插件。建议新建对话验证，仍未加载才重开 Codex。`codex mcp get <名称>` 只用于检查手动注册配置，查不到插件内置项不能据此认定插件失效；结合插件详情和实际工具列表。只有确认旧同名 `npx/stdio` 配置且用户已改用远程插件时才按 README 清理该项，不默认重装、删配置或回退本机 Agent。
 
 ## 工作流
 
@@ -25,7 +25,7 @@ description: 通过远程 MCP 选择或明确创建 NUV Canvas，并打开对应
 
 ## OAuth 与错误
 
-- 工具提示未登录或授权失效时，先让用户从 NUV Studio 插件详情点击“授权/登录”，或从“设置 → 插件 → MCP 服务器 → infinite-canvas”重新授权；界面无响应时再使用 `codex mcp login infinite-canvas`，然后从 `canvas_list` 重新开始。
-- 工具返回“当前没有已连接画布”时，从远程 `canvas_list` 和 `canvas_select` 重新开始，不能回退到本地网页连接；若远程列表工具不可用，按“工具选择”中的插件刷新方式停止并说明。
+- 工具提示未登录、授权失效或账号不属于目标站点时，先在当前连接的 MCP 设置重新授权；插件方式也可从 NUV Studio 详情点击“授权/登录”，统一网关在网页选择正确账号；界面无响应时再使用 `codex mcp login <当前MCP名称> --scopes canvas:read,canvas:write,canvas:run`，新建对话后从 `canvas_list` 重新开始。
+- 工具返回“当前没有已连接画布”时，从远程 `canvas_list` 和 `canvas_select` 重新开始，不能回退到本地网页连接；若远程列表工具不可用，按“工具选择”中的连接排查方式停止并说明。
 - 权限不足、画布删除或 `selectionToken` 失效时，说明真实错误并重新列出可访问画布；不要切换到其他账号、站点或自动新建。
 - `selectionToken` 只在工具之间传递，不向用户展示，不保存到文件，也不跨 Codex 对话复用。
