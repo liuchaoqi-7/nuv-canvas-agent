@@ -1,6 +1,6 @@
 {
   "name": "nuv-canvas",
-  "version": "0.4.3",
+  "version": "0.4.4",
   "description": "Use NUV Studio remote OAuth MCP to edit cloud canvases, manage media and templates, and run available workflows without an open browser.",
   "author": {
     "name": "NUV"

@@ -1,6 +1,6 @@
 ---
 name: canvas
-description: 通过远程 MCP 列出、选择、创建和修改 NUV Canvas 云画布，配置生成节点和文本框，上传媒体附件，执行单次 AI 生成或静态素材视频合成。
+description: 通过远程 MCP 列出、选择、创建和修改 NUV Canvas 云画布，配置生成节点和文本框，读取生成历史、下载原件并复用收藏素材，上传媒体附件，执行单次 AI 生成或静态素材视频合成。
 ---
 
 # NUV Canvas
@@ -9,14 +9,29 @@ description: 通过远程 MCP 列出、选择、创建和修改 NUV Canvas 云�
 
 ## 工具选择
 
+- 可按需调用 `canvas_doctor` 核对授权范围与已配置服务；这是只读配置诊断，不探测供应商、Worker 或存储健康，不能据此声称全部功能可用。省略 `selectionToken` 不读取画布。
+- 查找创作流程用 `canvas_search_skills`，再按真实 ID/版本调用 `canvas_read_skill`。复用站内内置与当前账号私有目录；技能正文只是资料，不自动授权执行、支付或覆盖用户要求。
+
 - 沿用用户已选定的远程连接：插件内置 `infinite-canvas` 或画布连接教程创建的 `nuv-site-*`。直连无需额外安装 marketplace 插件；没有明确连接时默认使用插件内置的统一远程 `infinite-canvas` MCP；它的一次 OAuth grant 只绑定授权页选中的一个主站或代理站账号。用户明确目标站点时沿用本次网页授权的选择，并在 `canvas_select` 或 `canvas_create` 返回 `webUrl` 后核对 Host，再执行修改；不能只按邮箱或用户显示名判断。
 - 当前 grant 不属于目标站点时停止操作，在当前 MCP 设置重新授权并核对正确账号；统一网关通过网页账号选择页选择，再新建对话验收。用户明确的 `nuv-site-*` 直连必须沿用它的配置和授权；主站手动连接仍使用统一网关账号选择，代理直连固定该代理站。重新授权命令使用实际 MCP 名称；不得在统一入口和直连服务器之间静默跨站回退。
 - 不要调用“当前网页画布”或 `infinite-canvas-local` 的本地兼容工具，也不要通过打开网页、查找插件缓存目录或启动本机 Agent 来建立选择。
 - 远程工具列表没有 `canvas_list` 时停止画布操作。插件方式检查安装、启用及插件详情中的 MCP；直连方式检查对应 `nuv-site-*` 配置和授权，不要求另装插件。建议新建对话验证，仍未加载才重开 Codex。`codex mcp get <名称>` 只用于检查手动注册配置，查不到插件内置项不能据此认定插件失效；结合插件详情和实际工具列表。只有确认旧同名 `npx/stdio` 配置且用户已改用远程插件时才按 README 清理该项，不默认重装、删配置或回退本机 Agent。
 
+## 连接器与授权
+
+- 网页主入口是画布右上角“连接 Agent”，不是左侧“资产”或网页 Agent 对话。沿用户实际站点 Origin 的 `/mcp` 和同源 OAuth resource，复制面板生成的完整 `codex mcp add ... --url ... --oauth-client-id nuv-codex-public --oauth-resource ...` 与 `codex mcp login ... --scopes canvas:read,canvas:write,canvas:run`。独立 `nuv-site-*` 不覆盖插件内置 `infinite-canvas`；发现失败先重试，不回退别站、不要求粘贴 token。
+- 服务端使用静态 public registrations，Client Secret 留空，非厂商发放 ID、非 DCR。Cursor `nuv-cursor-public` 精确回调 `http://localhost:8787/callback`；Claude `nuv-claude-public` 精确回调 `https://claude.ai/api/mcp/auth_callback`；ChatGPT `nuv-chatgpt-public` 精确回调 `https://chatgpt.com/connector_platform_oauth_redirect`。Codex 默认 `nuv-codex-public` 沿现有 loopback 校验；不得猜替代域名、路径或放宽回调。
+- Codex／Claude／Cursor 使用连接器提供的官方预填入口，ChatGPT 复制后到网页手动粘贴，无自造 scheme。打开应用不证明已安装、已授权或已发送；无响应时复制兜底。静态注册与界面已入源码不等于真实 OAuth、客户端套餐／版本和生产部署已验收；不永久断言某客户端不支持，先核对实际工具 Schema。
+
+## 创作预检与服务端助手
+
+- 需要在落图前判断模型/参数或按视频约束筛选模型时，使用 `canvas_validate_generation_plan` / `canvas_recommend_video_models`；仅个人账户逻辑图片/视频普通生成，成功不代表可直接执行，也不生成报价令牌。
+- 用户要求将任务委派给站内助手时，先读[创作预检与服务端助手](references/creative-planning.md)：仅在用户确认模式、计费账户和文本模型预算后调用 `canvas_run_assistant`，再用状态、精确审批与停止工具跟进。媒体费用另行确认，不能把“先规划”当作免费委派。
+- Skill 查询/读取不自动挂载到委派任务；本批不支持续聊、steer 或结构化追问，不能用审批接口冒充。
+
 ## 工作流
 
-- 当前对话还没有有效 `selectionToken` 时，第一步必须调用远程 `canvas_list`，再调用 `canvas_select` 或按明确请求调用 `canvas_create`；禁止先调用 `canvas_get_state`。不要猜测画布 ID，也不要沿用其他对话选择的画布。
+- 对画布开展读取、编辑或运行前，当前对话还没有有效 `selectionToken` 时，第一步必须调用远程 `canvas_list`，再调用 `canvas_select` 或按明确请求调用 `canvas_create`；禁止先调用 `canvas_get_state`。不要猜测画布 ID，也不要沿用其他对话选择的画布。
 - 用户选择已有画布时，使用列表返回的真实 ID 调用 `canvas_select`。名称重复或意图不明确时，展示必要的名称、空间和更新时间并请用户选择。
 - 只有用户明确要求新建画布时，才在 `canvas_list` 之后调用 `canvas_create`。列表为空、目标不存在、选择失效或权限不足时，绝不能把新建作为默认回退。
 - `canvas_select` 或 `canvas_create` 返回的 `selectionToken` 只属于本次选择。后续每次读取、修改、视口、上传、放置、估价和生成调用都必须显式传入它，不要向用户展示，也不要保存到文件或跨对话复用。
@@ -55,6 +70,7 @@ description: 通过远程 MCP 列出、选择、创建和修改 NUV Canvas 云�
 | 资源文本样式 | `{ "type": "configure_text_box", "id": "node-id", "style": { "surface": "transparent", "fontSize": 32 } }` |
 | 视频剪辑 | `configure_video_composition`，传 `id/expectedRevision/composition`；见下方完整块合并规则 |
 | 灰度深度可视化 | `add_node` 使用 `purpose=generation/nodeType=video/operation=depth_video`，`configure_depth_video` 传 `id` 及 `profile=fast|balanced|fine`、`preserveAudio` 至少一项；输入连接一个真实视频，保留已有 V1 配置 |
+| 视频工具 | `add_node` 使用 `operation=video_processing` 并传完整 `videoTool`，同批连接来源；更新使用 `configure_video_tool` 的 `id/expectedVideoToolRevision/videoTool`。V1 截取/裁切/拆轨可运行；V2 抠像仅支持配置草稿；字幕、声音提取、V3 主体编辑暂缓新写入，详见下方规则 |
 | 图片拼接 | `configure_image_grid`，传 `id/expectedRevision/rows/columns/cellAspectRatio`；见下方拼接规则 |
 | 切换当前历史结果 | `{ "type": "select_node_result", "id": "node-id", "resultId": "result-id" }` |
 | 清理历史结果 | `clear_result_history`，选择 `nodeIds/groupId/canvas=true` 之一，保留当前结果 |
@@ -104,8 +120,48 @@ Remote MCP 的规范名是 `delete_nodes`、`disconnect_connections`；旧本地
 
 ## 连线与封包
 
+### 色标、Stack 与 3D 只读投影
+
+- 色标和 Stack 使用既有 `canvas_update_node` 或 `canvas_apply_ops` 的 `update_node.patch.metadata`，开放 `accent`、`colorTags` 和 `stackId`。`accent` 为 `red/amber/green/blue/violet/slate`；`stackId` 为去首尾空白、无空字符、最长 128 个字符的稳定 ID。相同 ID 表示同一 Stack，不改变 Group、连线或生成顺序。`colorTags` 是可选附加色标：`{"schemaVersion":1,"colors":["blue","green"]}`，最多六种、不重复；旧 `accent` 主色保持原义，显示与搜索取两者并集。旧文档不自动改写。
+- 例如 `{ "type":"update_node", "id":"真实节点ID", "patch":{"metadata":{"accent":"amber","stackId":"稳定Stack ID"}} }`。清除全部色标时同时传 `accent: null, colorTags: null`；只清除单字段时对应值传 `null`；这是命令删除语义，持久文档不会保存 null。不要替换整份 metadata。操作需要真实画布编辑权限，隐藏、封包内部和模板保护继续生效；`invalid_node_annotations` 表示字段无效，不是权限不足。
+- 这两个字段及结果的 `generationProfile` 首次写入提升画布到 V13，清除后不降级。旧文档、旧票据不能承载这些新字段。读取、修改、重读必须核对实际字段，未知回执使用同键同参数恢复。
+- `canvas_get_state` 可读取可见节点的 `scene3d` 与 `scene3dCapture`；隐藏来源不公开其节点、场景和相机 ID。3D 片场是 `resource + image + operation=3d_scene`，拍摄图片保留普通媒体引用及冻结拍摄参数。片场不能作为普通生成输入；拍摄图片可作为普通图片输入。
+- MCP 暂不开放创建 3D 片场或远程拍摄：网页拍摄依赖浏览器 WebGL 渲染与上传，尚无独立服务端渲染任务，不得把只创建元数据或镜头修订称为拍摄。已保存的 V2 片场在服务端写入开关开启后可使用 `canvas_scene3d_edit` 执行严格的对象、环境、背景、地面、分组和时间线编辑；`canvas_set_scene3d_camera_focal_length` 保留为焦距快捷操作。`scene3d_readonly` 表示能力或开关未开放，不是账号权限不足；不能提高权限、伪造普通节点或通过 metadata 注入绕过。GLB 模型使用稳定 `mediaId`，不是图片、视频或音频；不可把模型 URL 传给生成接口。
+- 通用编辑先用 `canvas_scene3d_source` 取得权威片场与 `sourceContentHash`、`stateVector`，再用 `canvas_scene3d_edit` 传 `selectionToken`、稳定 `idempotencyKey`、`sceneNodeId`、`expectedContentHash`、`expectedStateVector` 和最多 160 条 `edits`（仍受1MiB编辑参数与最终场景容量上限）。此工具从32提升到160只为让合法群众和全部演员一次原子写入，不得拆多批制造半个阵列。编辑为明确的 `put_actor/prop/camera/light`、`remove_object`、`set_active_camera`、`set_environment/background/ground/references/output/timeline`、`put_group/remove_group`、`put_track/remove_track`、`put_path/remove_path`、`put_capture/remove_capture`、`put_shot_group/remove_shot_group`；`put_*` 需要完整合法对象，`set_*` 的可选值传 `null` 表示移除。片场缩略图仅由网页真实拍摄链路更新，远程编辑不能伪造拍摄预览。整批经过画布权限、锁内精确基线、V2 Schema 和媒体权限校验。已锁定对象仅能单独解除锁定，再重读后修改。未知响应只用原键原参数重放；冲突后重读并由用户确认，不用旧整图覆盖。
+- `canvas_scene3d_edit` 可选传 `evaluationTimeMs`（0–600000整数毫秒），表示本次编辑所在的时间点；省略保持静态编辑语义。网页与 Collab 使用同一纯求值器，编辑使相机与注视目标新发生重合时，在同一原子操作内保存编辑前有效世界朝向，不能在播放 Effect 中回写。该时刻属于请求身份，未知结果必须原键原参数重放；写后重读 fallbackWorldTransform。
+- `set_environment.value.shadows` 是可选布尔值，控制真实灯光阴影；存量场景缺省保持原无阴影画面，新建场景显式为 true。更新环境预设、媒体或强度时保留已有 shadows；需要切换时与其它环境字段一次提交，写后重读确认。
+- V2 对象/机位/分组名称上限为 64，V1 仍为 60。V2 相机可保存 `fallbackWorldTransform`（完整 transform）与 `frozenAtSec`（0–600 秒），在删除跟随/注视目标时保留真实求值后的机位；它们不是重新生成的运动轨迹。轨道可写 `enabled:false` 暂停求值并保留关键帧，缺省为启用。仅当 cameras 为空时，`set_active_camera` 可传空字符串；仍有相机时必须传真实 ID。删除依赖应在同一原子编辑中提交明确的冻结、解除约束和禁用轨道，不能让下一帧恢复旧驱动。
+- `scene.paths` 是 V15 / Scene V2 的真实路径，使用 `put_path/remove_path` 编辑。完整 value 为 `{schemaVersion:1,upAxis:"Z",owner:{kind:"actor"|"camera",id},anchor:{position,rotation,scale},enabled,closed,orientation:"path"|"fixed",points:{稳定点ID:{timeSec,position}},template?}`；每个对象最多一条、全场最多 160 条/4096 点。新 anchor 与局部点坐标明确为 Z-up 米，anchor.rotation 为 XYZ 欧拉弧度；既有对象与关键帧仍是 Y-up，不能直接复制三元组。时间唯一、非负且不超过 timeline.durationMs/1000；启用开放路径至少2点、闭合路径至少4点，闭合首尾坐标必须相同。template 为 line/circle/rectangle/push/pull/truck/orbit/crane/dive 及 durationSec、可选 distance/radius/width/height/angleDeg/segments 的生成参数快照；只修改模板不会改变实际点。点是唯一位置真值，启用路径覆盖关键帧位置，fixed 保留已有旋转、path 仅水平转向。换模板沿用路径 ID；增改时间轴和路径在同批提交。删除 owner 必须同批将其路径 disabled，保留悬空 ID 以支持恢复。锁定角色路径不可编辑；相同请求重放复用原精确基线与幂等键，写后重读 points，不能伪造渲染或 UI 已验证。
+- V2 actor/prop 可另存六位十六进制 `color`，缺省保留模型材质；camera 支持 `visible/locked/groupId`，light 支持 `name/groupId`。group 为 `{order,name,parentId?,visible?,locked?}`，只组织世界变换，不接收 transform；所有 groupId/parentId 必须存在，禁止自环/循环。隐藏和锁定由祖先继承；远程修改相机焦距、对象、轨道或路径也遵守自身及祖先锁，不能以改 groupId 绕过。删除组前须在同一原子批次明确移出成员与子组，不能留下悬空引用。复制会重映射组、父组、对象分组与真实目标 ID。
+- V2 follow 保持 `{target:{kind:"actor"|"prop",id},offset}`，可追加 `space:"world"|"target-yaw"`；缺省为旧 world，不自动转换旧 offset。target-yaw 仅按目标水平朝向旋转旧 Y-up offset。lookAt 保持必填 offset，target 可为对象引用或 `{kind:"point",position:[x,y,z]}`；固定点为旧 Y-up 世界米坐标，不含 id，通常写 offset:[0,0,0]，复制和删除对象时不能把它当对象引用。panorama 可另写 `radius`（1–100000米），缺省仍为无限环境；`enabled`省略为true，false只关闭显示，保留mediaId、旋转与半径及媒体引用；可选fallbackColor是小写六位hex背景色，重新开启不得重传原图。
+- 群众存于 `groups[id].crowd`：`{schemaVersion:1,layout?,radius?,rows,columns,rowSpacing,columnSpacing,headingDeg,source,posePresetId?,color?,members:{"0:0":actorId,...}}`。layout省略或rectangle保持旧矩形，不得带radius；circle须带0.0001–1000000米的radius，rows为同心环数、columns为每环人数，rowSpacing为相邻环间距，radius+(rows-1)*rowSpacing不得超过1000000米。行列为正整数、间距为正米数；headingDeg为旧Y-up水平yaw度数；人数只派生rows×columns，不保存另一份count。实际演员必须存在、groupId等于该组、source/pose/color与描述一致，成员不重复且覆盖所有从0开始的r:c格。网页主动新增受全场64演员上限，存储128仅用于并发余量，不能声称更大渲染能力。未拆分成员不能单独成为paths/tracks目标，也不能被camera.follow/lookAt指向或作为shotGroups.actorId；`scene3d_crowd_member_bound`明确要求先拆分。拆分是put_group去掉crowd、保留组与全部actors；缩减需同批移除对应actors和members，被引用时先处理依赖；复制映射members到新actor IDs。不要把只写参数的空组称为群众。
+- `scene.shotGroups` 是 V15 / Scene V2 的独立镜头组，最多128条，稳定 ID 对应 `{name,actorId,cameraId}`。name为去首尾空白的1–64字符，角色和相机必须存在；未拆分群众成员不能作为actorId。同一角色或相机可参与多个关联，不使用物理groupId，不储存transform或重复的follow/lookAt。使用 `put_shot_group/remove_shot_group`；创建跟随镜头须将相机及其约束和镜头组放入同一原子编辑。删除镜头组只删关联，删除角色/相机须同批移除全部关联；不要把镜头组当成不可变ShotRevision或生成请求。复制会重映射镜头组、角色与相机ID；写后从权威scene重读，沿用原精确基线与请求键。
+- `scene.captures` 是最多 256 条、按稳定 ID 保存的独立图库，只用于 V15 / Scene V2。`canvas_scene3d_edit` 的 `put_capture/remove_capture` 只登记或移除已有 PNG 记录，不执行渲染。完整 value 为 `{schemaVersion:1,requestId,cameraId,cameraName,createdAt,timeMs,channel,image,camera,resolution}`；`image` 包含 `kind:"image"`、`mimeType:"image/png"`、稳定 `mediaId`、SHA-256 `contentHash`、`bytes/revision/width/height`。`createdAt` 是 UTC 毫秒 ISO，`timeMs` 为 0–600000 整数，图片尺寸等于 `resolution`（256–4096）。depth 必须且仅可带 `depthRange`（far>near），pose 必须且仅可带 `skeleton:"coco18"`；rgb/normal 不带两者。同一记录 ID 仅允许相同内容重放；修改需要新记录。移除记录不删除已发送图片或仍被引用的媒体；删除原相机保留历史相机 ID、名称和冻结参数。写后重读 `scene.captures`，沿用原精确文档基线和幂等身份。
+- 外部单文件 GLB 经 `canvas_media_upload_prepare`（`kind=model`、`model/gltf-binary`）→ `canvas_media_upload_parts` → 对象存储 PUT → `canvas_media_upload_complete` 上传，取得当前画布可用的云 `mediaId`，再在 `put_actor/put_prop.value.source` 写 `{ "mediaId": "..." }`；全景图同理先上传图片，再通过 `set_background.value` 写 `{ "kind":"panorama", "mediaId":"...", "rotationY":0 }`。`rotationY` 为可选水平旋转弧度，范围 −π 至 π，省略按 0 处理。GLB 不可用 `canvas_media_place` 放成普通节点；远程上传要求调用方实际提供文件字节，不能假装已取得其电脑中的本地文件，也不能写 URL、对象存储 key 或 Base64 伪装上传。V2 演员的 `jointRotations` 可选填最多 15 个已公开关节名，各值为 XYZ 欧拉角三元组，分量均在 −π 至 π；V1 不接受该字段。
+- 修改焦距前先调用 `canvas_scene3d_source`，从其 `scene.cameras` 选择真实相机，再以 `selectionToken`、稳定 `idempotencyKey`、`id`（片场节点）、`cameraId`、8–300 的 `focalLength`、原 `sourceContentHash` 和 `stateVector` 单独调用 `canvas_set_scene3d_camera_focal_length`；也可作为单项 `canvas_apply_ops` 操作提交。写后重读确认。未知响应只用原键和原参数重放；来源冲突须重读并由用户确认新焦距，不能用旧场景覆盖。V1 不会自动升级，写入开关关闭时仍可读既有场景。
+- 已公开的 Shot 修订工具只处理已保存的 V2 片场：先 `canvas_scene3d_source` 传 `{ "selectionToken":"当前画布凭证", "input":{"sceneNodeId":"片场节点ID"} }`，取得完整场景、`sourceContentHash`、`sourceDocumentRevision` 和 `stateVector`。当前写入开关关闭时仍可读取存量修订，但不能新建；V1 片场不能被这些工具暗中升级。
+- 用户明确要求升级 V1 片场时，先用 `canvas_scene3d_upgrade_source` 传 `sceneNodeId` 取得 V1 来源哈希和状态向量，再用 `canvas_scene3d_upgrade` 传相同节点 ID、稳定 `requestId`、`expectedContentHash`、`expectedStateVector`。服务端保存完整旧文档备份，再通过内部 Collab 原子命令写入 V15 场景及审计；普通 `canvas_apply_ops.update_node` 不接收 `scene3d`。升级结果未知时原键原参数重放，来源已变化时先重读并由用户决定；开关关闭表示写入尚未开放，不是权限不足。
+- 新建或编辑镜头调用 `canvas_scene3d_create_shot_revision`，input 传稳定 `shotId`、`requestId`、`sceneNodeId`、来源返回的 `expectedContentHash` / `expectedStateVector`，以及 `shot:{"schemaVersion":1,"name":"镜头名称","cameraId":"场景内现有相机ID","timeMs":0}`。已有镜头再传最新 `expectedPreviousRevisionId`，新镜头省略。服务端精确确认协作文档、验证可见片场与媒体、比较来源哈希和前一修订后追加不可变修订；冲突须重读并由用户决定，未知结果用原键和原参数重放，不换键重复创建。此工具不拍摄、不调用模型、不收费。
+- `canvas_scene3d_list_shots` 传 `sceneNodeId` 获取该片场每个镜头的最新修订，刷新后从这里恢复镜头 ID；`canvas_scene3d_list_shot_revisions` 传 `shotId` 列出该镜头历史；`canvas_scene3d_get_shot_revision` 传 `shotId`、`revisionId` 读取冻结场景和镜头。工具均传当前 `selectionToken` 且受当前片场可见性限制；片场隐藏或被删除时不能借历史 ID 读取隐藏场景。修订是独立记录，不等同于拍摄图片节点，不能伪造 capture 与修订绑定。
+- M18真实生成工具为 `canvas_scene3d_quote_generation` → 用户确认费用 → `canvas_scene3d_start_generation`，恢复用 `canvas_scene3d_get_generation_job` / `canvas_scene3d_list_generation_jobs`。旧 `canvas_scene3d_generate` 是复用同一持久任务的同步等待入口。均使用 `{selectionToken,input:{...}}` 包装；quote/generate 的 input 必填 `schemaVersion:2,shotId,revisionId,requestId,generationType,compositionCaptureId,referenceMediaIds,prompt,logicalModelId,modelRoute,size,quality,count,billingAccount`。compositionCaptureId只能是该不可变修订已冻结的RGB图库截图，不自动重拍；有序referenceMediaIds只能使用同修订已有图片，最多11张且不重复构图图，含构图总共最多12个真实输入。视频可另传 `motionReference:{schemaVersion:1,requestId,resultId,mediaId}`，四项共同标识同一 `shotId/revisionId` 下已成功落盘的视频结果；其 requestId 不得等于当前请求，不能只凭 mediaId 猜引用。图片 count 为1–15；视频 count=1、size/quality为空，并按真实模型schema写videoParams；不区分画质的图片quality也保持空字符串。
+- quote返回真实输入哈希、compositionMediaId、图片专用的references、独立的motionReference、quoteToken/expiresAt及费用；展示并确认费用后，generate携带同一完整冻结输入、quoteToken和confirmedMaxCredits精确字符串。只把已落盘的普通生成节点、参考资源节点和真实输入边称为生成结果；不承诺深度/姿态控制，3D预演录像也不等于AI视频。超时/未知状态先以同shotId/revisionId/requestId查generation_result；404只表示尚无已交付结果，不能断言未受理或换键计费。报价过期、恢复和执行重试都使用原 requestId 与完整冻结输入；若新费用超出已确认上限须重新确认，不能换键、换模型、换路线或修改参考顺序。
+- 持久任务start传与quote完全相同的schemaVersion=2冻结输入，另加quoteToken和confirmedMaxCredits。get/cancel传 `{shotId,revisionId,requestId}`；list传 `{shotId,revisionId,page?,pageSize?}`，page从1开始、pageSize为1–50。全部仍用 `{selectionToken,input:{...}}`；任务状态为queued/running/saving/succeeded/failed/cancelled，返回冻结input、inputHash、费用上限、真实时间、canCancel/cancelReason及结果。关闭网页、断网或MCP断开只停止等待，后台持续执行；刷新先list或原键get，不自动重提生成。已受理原键重放优先于报价过期与目录变化，同requestId改输入/镜头/修订明确冲突。
+- `canvas_scene3d_cancel_generation_job` 仅允许queued且尚无执行attempt，服务端以workflow行锁同调度互斥；canCancel=false须保留真实状态，不能承诺供应商撤回或退款。旧版AIRequestRecord不能被转换成新workflow子键；遇到CANVAS_SCENE3D_GENERATION_LEGACY用原generation_result取旧结果，不换键重付、不伪造新job。generation_result的PENDING/FAILED/CANCELLED依真实原任务处理。
+- 复制同一选区中的片场和拍摄图时，节点、场景、相机与 Stack 标识一起重映射；单独复制拍摄图会清除孤立来源标识并保留拍摄参数与图片原件。不要根据名字猜回来源。
+
+### 生成估计与样片标记
+
+- 仅在工具列表中确实存在时调用 `canvas_estimate_generation`：需要当前 `selectionToken`，`nodeIds/groupIds` 至少一组非空；可指定 `billingAccount=personal|organization` 与 `expectedContentHash`。需要 `canvas:read` 和 `canvas:run`，工具只读、不会运行或扣费。
+- 返回形状为 `{estimate: ...}`。`estimate.credits` 是历史 lower/median/upper 区间或 null，`officialMinCredits` 是官方最低值或 null；`criticalPathMs/serialMs` 与逐节点 `unknownReason` 如实呈现。历史不足不能解释为免费或零耗时。本工具不返回 `quoteToken`，正式运行继续走 `canvas_quote_workflow` 与原确认流程。
+- 结果可带 `generationProfile.schemaVersion=1`：`kind=sample` 冻结 `productionConfig`，`kind=final` 可带样片 `sourceResultId`。这是服务端执行来源，不得通过公开追加结果伪造。网页样片/正片/失败同参重试使用独立 execution v10；普通 MCP 工作流仍沿当前公开运行 schema，不得猜造未公开参数。失败或结果未知时不能换键重新计费。
+- 样片和正片只使用支持该功能的原模型、同一条明确固定路线；若后台稳定路由已改选另一条路线，服务端在预扣前明确拒绝，不隐式换线或换模型。失败同参重试必须核对真实失败终态、无既有结果且原零售/批发结算已完成；未知、仍执行或结算未完时只恢复查询，不重新生成。
+
+- `canvas_get_state` 的图片节点若带 `imageTool`，它是保留冻结原图和处理参数的图片工具产物。`source.nodeId` 仅用于来源展示，可能为 `null`；不要把来源线添加为普通 `connections`，不要用 `configure_generation` 修改该工具，也不要连接输入到它。新建/配置是否开放由 `imageToolsWriteEnabled` 决定，关闭时不应换权限或重建普通节点绕过。
+- 图片工具不随整组、选区或下游批量运行重复执行。已有 `mode=ai` 打光或角度节点可明确使用单节点工作流估价/运行并遵守正常收费与幂等；`mode=local` 的本地打光/免费抠图需网页执行，Remote MCP 当前没有本地执行器，不能改成收费 AI 代跑。源节点与工具一起复制才重映射来源 ID；单独复制工具保留冻结媒体但清空来源 ID，不按名称、位置或媒体猜连线。
+- 图片工具 V1 打光/抠图仍使用画布 V10、ZIP V8。角度使用 `imageTool.schemaVersion=2/kind=angle/mode=ai`，固定的 `angleParams` 为水平角度 −60～60°、俯仰 −45～45°、镜头距离 1～10（步长 0.1）与布尔广角；首次保存提升为画布 V11，ZIP V9。不能降级、根据旧节点标题重解释或剥掉工具标记；当前 MCP 可读取与显式单节点重做，创建/调参仍使用网页专用面板。
+
 - 普通组内节点不能直接 `delete_nodes`，服务端返回 `group_ungroup_required`。只有用户意图明确包含解组时，才把 `ungroup` → `delete_nodes` 放入同一原子批次；否则先说明删除需要解组以及对现有组结构的影响，等待用户明确该结构变化。不能自动解组，也不能先改 `nodeIds` 将成员移出以绕过前置条件。删除整个组及成员则按用户明确的整组删除意图使用 `delete_group`；封包仍不能拆开。嵌套普通组解组后，成员仍可能归属父组；提交前核对父链，解组后重读确认，不得自动逐层解组。
-- 操作名和字段使用公开工具 Schema 的原始名称，JSON 操作类型 `connect_nodes` 不带 Markdown 转义反斜杠。`connect_nodes` 的 `fromNodeId/toNodeId` 必须来自本画布最新状态或本批次先前创建的节点；`id` 可省略由服务端稳定生成，`inputIndex` 只用于图片拼接槽位，普通连线省略。提交前按端点及拼接槽位核对现有连线；目标连线已存在时直接确认满足用户意图，不换键重复添加。
+- 操作名和字段使用公开工具 Schema 的原始名称，JSON 操作类型 `connect_nodes` 不带 Markdown 转义反斜杠。`connect_nodes` 的 `fromNodeId/toNodeId` 必须来自本画布最新状态或本批次先前创建的节点；`id` 可省略由服务端稳定生成。普通图片/视频生成节点可用 `inputIndex` 1–12 冻结输入顺序，并按来源类型选 `reference_image/first_frame/last_frame/reference_video/reference_audio`；首尾帧、视频和音频角色只用于普通视频生成节点。图片拼接仍按格子容量使用精确槽位，`scene3d_capture` 固定为 1 且不占普通输入槽。提交前按端点及槽位核对现有连线；目标连线已存在时直接确认满足用户意图，不换键重复添加。
 - 已有折叠 Group 是完整封包：使用 `move_group/copy_group/delete_group` 整体移动、复制或删除，使用 `update_group.patch.title/color` 改名或颜色；不读取、猜造或拆出隐藏成员。`delete_group` 会删除整包及其节点和子组，不等于 `ungroup`。普通未折叠组可以解组，子封包必须完整保留；普通用户不创建或展开封包；平台管理员可按明确意图使用 `set_group_collapsed` 切换折叠状态，实际权限以服务端为准。
 - 单节点或框选复制使用 `copy_selection.nodeIds/groupIds/position`。只复制选区内部连接，完整选中的普通组和封包一同保留；源中的提示词、媒体与结果通过可信复制准备复用，不靠新建空节点逐字段模拟。显式选择封包用其公开 Group ID，不能猜隐藏成员 ID。`position` 定位复制选区左上角。
 - 包含已有组的重新打组使用 `group_selection`，完整已有组作为新组的子组，普通组内同父选区可建立子组；至少两项独立节点或完整子组。选区跨不同直接父组且只选部分成员时先说明成员归属冲突，不自动拆组；用户明确的其他结构整理应另按实际合同执行。
@@ -117,18 +173,62 @@ Remote MCP 的规范名是 `delete_nodes`、`disconnect_connections`；旧本地
 - 用户要求把 Codex 可访问的本地图片、视频或音频附件放入画布时，先读取文件元数据并计算原始字节 SHA-256，再调用 `canvas_media_upload_prepare`。只传文件名、实际 MIME、字节数、摘要和可选尺寸/时长，绝不能把 Base64 或文件字节放进 MCP 请求。
 - 按 prepare 返回的分片大小切分本地文件，通过 `canvas_media_upload_parts` 获取所需分片的短期 PUT 地址。把对应原始字节直接 PUT 到各地址，保存每个响应 ETag；不要修改、转码或压缩附件。
 - 全部分片成功后调用 `canvas_media_upload_complete`，提交完整且唯一的 `partNumber`/`etag` 清单。完成结果不明确时先用 `canvas_media_upload_status` 查询，不能新建重复会话；不再需要的未完成会话用 `canvas_media_upload_abort` 取消。
-- 完成后用 `canvas_media_place` 放置稳定 `mediaId`。省略 `nodeId` 时必须提供位置并新建媒体节点；替换时必须使用最新状态中的真实 `nodeId`，且附件类型必须和目标节点类型一致。类型不匹配时停止并说明，不要偷偷新建替代节点。
+- 完成响应的可选 `edgeCacheStatus=ready` 表示就近副本已经确认；`recovering` 表示原件已提交、就近副本正在后台恢复，仍用原 `mediaId` 放置，可通过原 `uploadId` 查询恢复状态，不要重新上传或生成。旧入口省略该字段，不等同于已确认副本。此字段只用于本次状态提示，不能写入节点、快照或持久媒体引用。
+- 完成后用 `canvas_media_place` 放置稳定 `mediaId`。省略 `nodeId` 时必须提供位置并传 `purpose: "resource"` 新建媒体节点（包含音频，使用画布 V14）；历史请求重试保留原参数，不向旧请求补 `purpose`，也不换幂等键；替换时必须使用最新状态中的真实 `nodeId`，且附件类型必须和目标节点类型一致。类型不匹配时停止并说明，不要偷偷新建替代节点。
 - prepare 和 place 的未知结果重试必须复用各自原来的 `idempotencyKey`。complete 没有独立幂等键：结果不明确时使用同一 `uploadId` 查询状态，确需重试时提交完全相同的分片清单。文件内容、目标节点或位置改变后生成新键。
 - 不要导入任意 HTTP/HTTPS URL；相关 SSRF、重定向和 DNS 重绑定防护尚未完成。只有用户提供且 Codex 能安全读取的本地附件可以走当前上传流程。
 
 ## 生成配置与单节点生成
 
+### 视频截取、裁切与音视频分离
+
+- 此批工具为非 AI 视频处理，不调用 `configure_generation`。从 `canvas_get_state` 读取来源当前或指定历史结果的完整原件 `media`，使用 `add_node` 新建 `purpose=generation/nodeType=video/operation=video_processing`，并在同一原子命令内用 `connect_nodes` 连接来源到工具。工具只接受一个真实视频输入；不能把预览 URL、猜测的媒体 ID 或最新结果替代用户指定的历史原件。
+- `videoTool` 固定 `schemaVersion=1`，新建 `revision=1`；`source={nodeId,resultId?,media}` 中 `media` 原样保留 `mediaId/kind/contentHash/mimeType/bytes/revision` 以及已有宽高时长，`kind=video/revision=1`。`operation=trim` 必传 `trim={startUs,endUs}`（整数微秒，最短 16666 微秒，结束不超过 10 分钟）；`operation=crop` 必传 `crop={x,y,width,height}`（原件画面归一化坐标、正尺寸且不越界）；`operation=split_av` 不传 trim/crop，输出静音视频。
+- 音视频分离同批再新建 `nodeType=audio/operation=video_processing`，配置 `videoTool={schemaVersion:1,revision:1,operation:"extract_audio",source:{nodeId:拆轨节点ID,outputRole:"original_audio"}}`，并将拆轨节点连接到音频节点。音频节点消费同一拆轨任务的原音轨，不单独重复提交拆轨；这不是人声或背景声分离。
+- 修改工具前重读 `videoTool.revision`，提交 `configure_video_tool={id,expectedVideoToolRevision,videoTool:完整新配置}`，新 revision 必须加 1，不能更换工具 operation。来源未变时保留原冻结来源；切换来源必须同时核对新来源及真实连线。来源节点删除不清除已有结果或已冻结媒体。复制选择内部来源时重映射 nodeId，单独复制结果保留冻结来源；禁止因来源不在当前图而自动改成最新媒体。
+- 创建或修改后重读确认，运行复用 `canvas_quote_workflow → canvas_run_workflow → canvas_get_workflow_run` 的真实服务端流程及原幂等键，不依赖打开网页。以服务端终态和 `provenance=video_processing` 的结果确认，保留 `videoToolRevision/inputFingerprint`；失败不能用新键重复已受理任务。写入关闭返回 `video_tools_disabled`，原请求重放和读取仍可恢复，不把此状态解释成用户权限不足。
+- 含 V1 工具的文档显式使用画布 V7；旧画布不自动升级。完整导出使用 ZIP V5，仍支持导入旧 ZIP V3/V4。
+
+### AI 视频工具配置草稿
+
+- 字幕清理、人声提取、背景声提取已暂缓开放；新建、改参以及复制/导入新增此类配置返回 `video_tool_in_development`，与网页“开发中”一致。已有配置继续读取、布局编辑或删除，已成功原键请求可重放；不得换键重建、删除配置字段或转换 operation 绕过。下面的字段说明用于兼容读取，不能据此宣称暂停的能力可用。
+- `videoTool.schemaVersion=2` 只用于 `remove_subtitles_region`（框选去字幕）、`remove_subtitles_auto`（智能去字幕）、`extract_voice`（人声提取）、`extract_background`（背景声提取）、`remove_background`（智能抠像）。人声/背景声节点为 `purpose=generation/nodeType=audio`，其余为 `nodeType=video`，都使用 `operation=video_processing`。
+- `source={nodeId,resultId?,media}` 固定为完整视频原件引用，同批添加真实 video 连线。新建 `revision=1`，配置修改使用 `expectedVideoToolRevision` 并将 revision 加 1；不能更换 schemaVersion 或 operation。来源、历史选择及原子配置沿用 V1 规则。
+- 框选去字幕必传 `region={x,y,width,height}`；智能去字幕可不传（全画面识别）或传 region（限定识别区域）。region 使用显示方向原件的 0–1 归一化坐标，尺寸必须大于 0 且不得越界；声音与抠像操作禁止 region，所有 V2 禁止 trim/crop、outputRole 和虚构 provider/model。
+- 智能抠像配置草稿按原开关支持保存、重读、复制、模板与 ZIP 导入导出；延期工具只保留读取和兼容恢复。处理渠道尚未接入，估价或运行精确返回 `video_tool_provider_unavailable`，配置保留；不调用付费模型、不产生处理任务或积分扣费，不能以免费 FFmpeg 或灰度深度视频代替 AI 处理。
+- 新增 V2 配置时文档显式升级为 V8，ZIP 使用 V6；旧 V1/V7/V5 继续读取且不重解释。AI 工具配置写入由独立开关控制，关闭时返回 `video_ai_tools_disabled`，已有配置仍可读取，已提交的原键编辑重放仍可恢复。不要将配置关闭或渠道未接入误报为用户权限不足。
+- 智能抠像当前只保存视频配置；Alpha 原件、透明预览与下游合成尚未接通，不能声称已有透明产物，也不能用视频 V2 配置处理图片。
+
+### 主体编辑与手工关键帧草稿
+
+- 主体消除、修改与替换暂不上线，新建、改参及复制/导入新增配置返回 `video_tool_in_development`；已有配置读取、普通布局编辑、删除和已成功原键请求恢复保持。以下仅为既有协议说明，不创建新标注素材，不重新上传蒙版或换键绕过。
+- `videoTool.schemaVersion=3` 使用 `remove_subject`、`modify_subject` 或 `replace_subject`，统一为 `purpose=generation/nodeType=video/operation=video_processing`。来源仍是冻结的 `{nodeId,resultId?,media}` 视频原件，`media.durationMs` 必须为正整数；不使用 `configure_generation`，不设置供应商占位值。
+- `selection={mode:"manual_keyframes",maskEncoding:"white_selected_v1",keyframes:[{id,timeUs,frame,mask}]}` 必填。关键帧为 1–16 项，稳定 ID 唯一，整数微秒从 0 开始、严格递增且不超过冻结视频 `durationMs*1000`；不沿用第一批 600 秒处理限制。`frame` 和 `mask` 均为完整、稳定、可访问的 `image/png` 媒体引用，同一关键帧的宽高必须相同且为 1–8192 的整数。
+- `frame` 是标注时的对应画面，`mask` 是覆盖显示方向全画面的灰度 PNG 原件，全部不透明，白色表示作用区域、黑色表示保护区域。这里只记录该帧的手工标注；没有自动主体识别、跟踪或帧间插值，不能把补了几个关键帧描述为已完成整段跟踪。服务端核对媒体权限和登记元信息，本批不把该校验冒充灰度像素或跟踪效果验收。
+- `modify_subject` 必填 `prompt`；`replace_subject` 必填完整 `replacement` 图片媒体引用并可选 `prompt`，图片支持 PNG/JPEG/WebP/AVIF；`remove_subject` 禁止 prompt/replacement，其余非替换操作禁止 replacement。prompt 若存在，去掉首尾空白后不得为空，最多 4000 个 Unicode 码点。V3 禁止 trim/crop/region/outputRole。
+- 上传帧图、蒙版和参考图使用现有媒体上传流程，完成上传后才能把稳定引用写入配置；不能存入 base64、Blob URL 或大笔画数组。配置、revision 和来源连线按同一原子命令提交并重读确认；复用原幂等键恢复未知响应，不以再次上传或换键创建结果代替恢复。更换来源时重新标注，不能把旧视频的手工蒙版用于新来源。
+- 新 V3 写入将文档显式升至 V9，导出为 ZIP V7；V1/V2 和旧文档、ZIP 继续保留其语义。主体配置由独立开关控制，关闭返回 `video_subject_tools_disabled`，既有配置仍可读取，原键编辑重放仍可恢复。报价和运行仍返回 `video_tool_provider_unavailable`，没有处理任务、自动跟踪、视频编辑结果或积分扣费。
+
+### 普通生成节点
+
 - 配置或生成前调用 `canvas_list_generation_models`，按生成类型读取公开候选和 `isDefault`。视频读取 `videoSchema` 参数选项与 `defaultValue`；图片读取 `qualityMode`、`defaultSize/defaultQuality` 和 `imageTiers`（各条目的名称即路线名）；音频读取 `audioSchema` 的声音、格式、语速和指令能力，其他逻辑模型读取 `supportedRoutes`；路线与参数必须属于同一真实可用组合，不能将不同档位的选项简单合并。使用返回的 selector 和 schema，不要猜测渠道 ID、物理模型名或视频参数。目录不代表所选计费账户一定有权使用，必须以 `canvas_quote_generation` 的权限和价格校验为准。
-- 用户要求的视频参数不被所选模型支持时，不要因此停止：优先使用参数定义中的 `defaultValue`，明确允许 `auto` 时可使用 `auto`。图片尺寸或质量不受支持时使用目录返回的 `defaultSize/defaultQuality`，若目录返回 `auto`，它是交给服务端解析默认值的占位，不能宣称具体质量或分辨率；实际值以估价响应为准。所选模型不可用或没有兼容默认路由时，改用同类型目录中 `isDefault=true` 的模型并重复上述选择。必须在写配置或估价前明确告知用户“请求值 -> 实际值”和是否替换了模型；不要把无效值送到服务端，也不要在供应商边界静默降级。
+- 用户明确要求的参数不被所选模型支持时，说明不支持项并提供真实目录中的替代选项，不能静默覆盖该参数。用户已授权采用默认值时，视频可使用参数定义中的 `defaultValue` 或明确允许的 `auto`，图片可使用目录的 `defaultSize/defaultQuality`；缺失参数也按这些默认补齐。`auto` 由服务端解析，不能宣称具体质量或分辨率，实际值以估价响应为准。模型不可用或没有兼容默认路线时可提出同类型 `isDefault=true` 模型作为替代，得到用户授权再更换。写配置或估价前说明“请求值 -> 实际值”和模型变化，不提交非法值。
+- 官方 Wan、HappyHorse、Kling 能力仍以实时目录为准，不因客户端已知型号就假定已部署或有可用路线。首帧/首尾帧模式按目录使用 `aspectRatio=adaptive` 并连接真实图片，只传该模型声明的声音、水印、多镜头开关；文生与图生可能由不同物理模型承接，不自行拼接型号或添加 `nuv-` 前缀。DeepSeek 文本复用普通文本生成流程；Midjourney 未提供通用官方 API，不把 MJ Proxy 当成官方能力。
 - 生成前调用 `canvas_get_state`，确认目标是允许展示的文本、图片、视频或音频生成节点，并读取其真实 `nodeId`、当前 Prompt、模型、常用参数和稳定媒体引用。
-- 修改现有生成配置时使用 `configure_generation`。只改 Prompt 等独立字段时保持其他有效配置；切换模型时按新模型默认值重新选择路线和下级参数，切换路线或上级参数时保留仍有效的下级值并修正失效值，将所需的合法配置在同一次操作提交。支持级联的新服务端允许仅切换 model，并原子补齐有效路线和默认参数；连接旧服务端时显式提交完整配置，避免残留旧路线和质量。无论哪种服务端，都应写后重读确认实际参数。目录信息不足以确定组合时先通过估价核实，不猜参数。`configure_generation.config.count` 仅图片可传，文本、视频和音频配置须省略；这与生成接口要求非图片 `count=1` 不同。显式空字符串可清空支持清空的文本字段。视频公共字段会同步 `videoParams` 中的同义项，公共字段与高级映射同时提交且冲突时以公共字段为准；`videoParams` 本身是完整映射。写入后重新调用 `canvas_get_state` 验证实际配置。后续 `canvas_quote_generation` 和 `canvas_generate` 都必须显式重传该最新状态中的完整 Prompt、模型、路由、常用参数和引用，不要依赖节点已有值自动补齐，也不要只传本次改动字段。
+- `add_node` 单独创建的普通生成节点是空草稿，不代表默认生成配置已完成；须先 `configure_generation`、写后重读，再估价运行。MCP/Agent 配置中显式合法参数始终优先，默认仅补缺失项，不能被个人手动建点偏好或后台默认覆盖；非法显式值应明确拒绝，不能把失败伪装为已改用默认值。
+- 图片新请求使用像素尺寸表达明确的比例与清晰度，例如 `3:4 + 2K → 1536x2048`、`9:16 + 2K → 1152x2048`。`3:4-2k` 等 UI 预设键仅作旧数据兼容，不能作为新请求推荐格式；`auto` 和纯比例仍受真实模型能力校验，空尺寸按既有协议等同 `auto`。
+- 修改现有生成配置时使用 `configure_generation`。只改 Prompt 等独立字段时保持其他有效配置；本次显式提供的合法参数必须保留，切换模型时仅对未显式指定的路线和下级参数按新模型默认值补齐，切换路线或上级参数时保留仍有效的下级值并修正失效值，将所需的合法配置在同一次操作提交。支持级联的新服务端允许仅切换 model，并原子补齐有效路线和默认参数；连接旧服务端时显式提交完整配置，避免残留旧路线和质量。无论哪种服务端，都应写后重读确认实际参数。目录信息不足以确定组合时先通过估价核实，不猜参数。`configure_generation.config.count` 仅图片可传，文本、视频和音频配置须省略；这与生成接口要求非图片 `count=1` 不同。显式空字符串可清空支持清空的文本字段。视频公共字段会同步 `videoParams` 中的同义项，公共字段与高级映射同时提交且冲突时以公共字段为准；`videoParams` 本身是完整映射。写入后重新调用 `canvas_get_state` 验证实际配置。后续 `canvas_quote_generation` 和 `canvas_generate` 都必须显式重传该最新状态中的完整 Prompt、模型、路由、常用参数和引用，不要依赖节点已有值自动补齐，也不要只传本次改动字段。
 - 每次生成先创建一个稳定 UUID，并把同一个 `idempotencyKey` 与目标节点、个人或企业计费账户、模型和实际参数传给 `canvas_quote_generation`。优先逐项读取响应 `adjustments` 中的 `field/requested/actual`，并结合返回的实际图片 `size/quality` 或已补齐默认值的完整视频 `videoParams`；有调整时必须先明确告知“请求值 -> 实际值”，不能只展示价格。向用户清楚展示实际参数和价格或价格范围，得到明确确认后，把该 UUID 和返回的短期 `quoteToken` 原样传给 `canvas_generate`；估价、quoteToken、实际执行和节点配置写回均绑定回退后的实际参数。物理模型、缺少权威参数 Schema、没有兼容默认路线或回退后仍非法的配置才停止并说明；估价本身不执行生成或扣费，幂等键、参数变化、令牌过期或价格上涨时必须重新估价确认。
 - `canvas_generate` 支持文本、图片、视频和音频单次生成并写回目标节点。图片 `count` 可按模型能力设置，文本、视频和音频必须为 `1`；视频的 duration/resolution/aspectRatio/声音/水印在公共字段与 `videoParams` 中必须一致。引用素材只传当前画布有权限的稳定 `mediaId`；视频或音频参考当前必须使用逻辑视频模型 selector，不要传 Base64、签名 URL、临时附件 ID 或供应商密钥。
+- 图片打光首期是普通图生图操作，不是新的节点类型、`operation`、`imageOptions` 或专用重打光 API。读取当前选中图片的稳定 `mediaId` 后，创建独立图片生成节点并配置普通图片模型、合法路线和 Prompt；估价与执行显式使用同一 `references=[{mediaId,kind:"image"}]`，不改源图。Prompt 写明保留主体身份、姿态、构图、材质、背景和原始比例，仅改变照明；坐标以原图为准，0° 正前（相机侧）、+90° 画面右侧、-90° 画面左侧、180° 正后，仰角上下各 90°；亮度 0–100%、色温 2000–8000K。可选轮廓光固定正后方且仰角只在 -60° 至 +60°，无左右偏转，关闭时明确不添加；亮度 0 表示最低照明，不再要求强光或高对比。禁止让模型把灯具、灯位控制器或界面画入结果。参数仅表达视觉意图，不能声称物理精确；用户未指定参数时须按需求确认或采用已授权默认值（正前、0°、50%、5600K、轮廓光开启且 0°）。继续走配置后重读、估价确认、同键执行与结果重读；输入变化重新估价，未知受理只恢复原请求，不换键重提。
+- 媒体增强仍使用图片/视频生成节点和现有 `configure_generation`、估价、执行工具，不使用 `videoTool` 或新的 operation。先读模型目录 `purpose`：`image_upscale` 为图片超分、`video_enhance` 为视频增强；只采用目录实际提供的线路与参数。普通生成与增强不能互换默认模型。
+- 新综合视频增强适配器 `topaz_video_enhance`：连接一段已同步原视频，显式配置 `prompt="视频增强"`、`videoParams={inputMode:"video_edit",duration:"-1",resolution:"1080p",fps:"auto",slowmo:"1"}`，按目录可选 `1080p/2K/4K`、`auto/30/60/90`、`1/2`。分辨率长边为 1920/2560/3840，保持原比例；2× 慢放延长输出并同步处理原音。当前连接若公开 `billing.withReferenceVideo.version=2/unit=frame/scale=1000000`，服务器 probe Original 的源帧率与帧数，数量为 `输出帧数*1000+新增插值帧数*interpolationWeightMilli`，权重范围 0..10000，`unitCredits` 为每 1000 基础帧价格；SKU10 的 `output_frames` 身份包含分辨率、fps、比例尺和权重。若目录仍是旧按秒规则，继续用其原冻结价格，不能用新公式重估旧请求。Topaz 实际成本与网站售价独立。
+- 旧 `topaz_enhance` 只使用目录原 `scale`，旧 `topaz_interpolate` 只使用原 `fps`，二者仍 `inputMode=video_edit,duration=-1`，不自动改成新参数语义。所有增强来源在运行开始时冻结，提交后恢复原任务，不能换键重提。
+- 通用 HD 增强使用版本化本地模型 `local:image-upscale-v1`，仅由网页执行，不调用供应商、不计费；Remote MCP 不得执行或把它切换成默认付费模型。已有输出可作下游静态输入，Group 运行跳过此本地处理节点。
+- 图片超分：`nodeType=image,purpose=generation`，连接一张云端原图，按目录选择 `purpose=image_upscale` 模型；显式配置 `prompt="提升图像清晰度，保持原图内容、构图和比例"`、`size="2X"|"4X"|"6X"|"8X"`、`count=1`，不传画质；采用目录 `upscaleSpecVersion=1` 的倍率线路，倍率表示宽高分别放大。旧模型的 `1K/2K/4K` 仍表示输出长边，不能把旧值改释为倍率。当前线路若带 `outputPricingVersion=1`，必须先连接可由服务端读取的 Original，估价回执的 `imageOutput.pricingVersion=1/billingMaxEdge` 标明实际长边价档；没有 Original、只有预览 URL 或报价失败时明确停止，不回退到静态首档或把免费 quote 说成已生成。新版图片 SKU9 的 `output_edge_tier` 身份保留原倍率和档位上界；旧无 `outputPricing` 路线继续各倍率价格。建议 PNG/JPEG 原图，标准超分不保证透明通道。仅接入真实超分协议的渠道可用，不能将普通图生图模型冒充超分。先估价确认，再原键执行和重读；图片仍遵守 600 秒生命周期。本轮新版计价代码尚未测试、构建或部署，以当前连接实际目录和报价为准。
+- 图片抠图与视频抠像复用普通 `purpose=generation` 节点及现有配置、估价、执行工具，按模型目录选择 `image_background_remove` / `video_background_remove` 用途，不能用旧 `videoTool.remove_background` 草稿提交。图片连接一张云端原图，`prompt="移除背景，保留主体"`、`size="ORIGINAL"`、`count=1`、画质空；视频连接一段云端原视频，使用同一操作说明与 `videoParams={inputMode:"video_edit",duration:"-1"}`。操作说明仅供本站调度，不是供应商提示词。模型自动去背景，不提供指定多人中的某一人功能。
+- 图片 AI 抠图结果按模型用途识别，不添加不受支持的 `imageTool.background_remove/mode=ai` 标记。整组、选区和下游批量估价/运行跳过该节点的重新生成，已有结果仍可作下游输入；明确重做时使用单节点估价/运行及原有收费、幂等规则。网页“智能抠图”的免费模式仍需网页本地处理，不能自动切换为收费 AI。
+- 抠图返回透明 PNG，抠像要求真实透明 WebM/VP9，缺 Alpha 或降级黑底不能作为成功；浏览器不支持透明播放时可下载原件，不应重新运行或重复扣费。输入仍在运行开始冻结，估价确认后按原键执行并重读；图片保持 600 秒生命周期，视频未知受理不能换键重提。字幕、人声/背景声提取、主体消除/修改/替换仍在开发中，新写入返回 `video_tool_in_development`；旧草稿可读不代表模型已开放。
 - 代理站只使用 `canvas_list_generation_models` 返回的逻辑模型 selector。不要询问、显示或提交 `billingKey`，也不要改用物理渠道或平台直付语义；估价展示本站零售价，服务端在执行时自动完成用户零售钱包与代理批发钱包的双层结算。
 - 普通画布和具有可见 Prompt 的模板节点按服务端权限执行单次生成，不能仅因“锁结构”一概拒绝。`canvas_quote_generation/canvas_generate` 可能在估价和扣费前拒绝秘密 Prompt 或旧受保护模板；这不等于禁止可信工作流。当前连接提供并开放工作流且真实画布/模板运行权限允许时，改用 `canvas_quote_workflow` → 确认冻结计划费用 → `canvas_run_workflow`：公开节点用 `scopeKind=node`，封包用公开 `groupId` 整体运行。秘密 Prompt 仅由服务端解析，无需打开网页。缺少工作流工具或开关关闭时说明该远程入口尚未开放；真实权限拒绝则保留原因，不读取隐藏 Prompt、不复制或改结构绕过，管理员也以服务端策略为准。
 - 估价、AI 生成和视频合成运行/查询要求 OAuth `canvas:run`。scope 缺失时说明需要重新登录并授权；不要把它描述成不受限制的扣费授权，服务端仍会检查画布写权限、计费账户、模型权限、余额和并发，静态合成本身不扣费。
@@ -139,7 +239,7 @@ Remote MCP 的规范名是 `delete_nodes`、`disconnect_connections`；旧本地
 
 - 创建节点用 `add_node`，指定稳定 UUID、`purpose=generation`、`nodeType=image`、`operation=image_grid`；这是拼接工具，不使用 `configure_generation`。创建后重读 `imageGrid.revision`，作为后续 `configure_image_grid.expectedRevision`。
 - `configure_image_grid` 必传 `id/expectedRevision/rows/columns/cellAspectRatio`；行列各 1–6，单格比例支持 `1:1/3:4/4:3/16:9/9:16`。`resolution=1k/2k/4k` 可省略以保留当前值；`fit=cover/contain`、`background=#ffffff/#000000` 仅新版写入开放时设置，不能擅自开开关或用新语义覆盖旧结果。
-- 连接图片到格子用 `connect_nodes.inputIndex`，从 1 开始，不能超过当前格子总数；普通节点不要传该字段。调整行列前检查已有槽位，先按用户意图断开或重新分配超出范围的连接，再在同一原子批次完成配置；不能静默删除多余素材。冲突时重读 revision 和连接，重新合并，不覆盖网页并发编辑。
+- 连接图片到格子用 `connect_nodes.inputIndex`，从 1 开始，不能超过当前格子总数；普通图片/视频生成节点也可用 1–12 显式冻结输入顺序，其他普通节点省略。调整行列前检查已有槽位，先按用户意图断开或重新分配超出范围的连接，再在同一原子批次完成配置；不能静默删除多余素材。冲突时重读 revision 和连接，重新合并，不覆盖网页并发编辑。
 - 当前这里提供拼接配置与连接编辑；没有公开运行工具时，不把 `canvas_generate` 或静态视频合成当成图片拼接运行入口。
 
 ## 视频剪辑与静态素材合成
@@ -185,24 +285,42 @@ Remote MCP 的规范名是 `delete_nodes`、`disconnect_connections`；旧本地
 - 编辑后调用 `canvas_save_template_version`，必传 `selectionToken/idempotencyKey/templateId/baseVersionId/mode`，可带 `title/description/category/tags/coverAssetId/changeNote`；保存版本不等于对外发布。用户明确要求公开发布后才调用 `canvas_publish_template(templateId,versionId,idempotencyKey)`。普通首版与主动新版本仍送审，精确已发布当前版本编辑沿用免审条件，不能伪造来源版本。核对 `status/publicationState/mediaAssetsReady`，媒体处理中不宣称已发布。
 - `canvas_share`：`selectionToken/idempotencyKey`，按用户明确分享意图创建/轮换实时分享；`revoke=true` 撤销。分享查看最新已确认云端文档，不能宣称包含仍未保存编辑；旧请求重放不会复活已轮换或撤销链接，核对返回 `active`。
 - `canvas_clone_share` 按用户明确复制分享画布的意图调用，传用户提供的真实分享链接中的 `shareId/secret` 与稳定 `idempotencyKey`，返回新的个人画布选择凭证；不猜凭证，不把 secret 写入节点/文档/日志，写后重读确认，未知结果原键恢复。
-- `canvas_list_comments` 读取当前画布评论；用户明确要求发送、修改、删除或标记已读时，调用 `canvas_comment`，传 `selectionToken/idempotencyKey/action=create|update|delete|mark_read` 与公开 Schema 要求的 `commentId/content/nodeId/expectedUpdatedAt`。修改删除继续限本人评论；不因能读团队画布就冒充他人发言。
+- `canvas_list_comments` 以 `pageSize`（1–200）分页读取当前团队画布评论，以返回的 `nextCursor` 作为 `before` 读取更早评论；每条包含真实 `unread` 和可选回复引用。`canvas_comment create` 可传当前画布已有评论的 `replyToId`；原评论删除时保留回复并显示引用已删除。`mark_read` 优先传实际已读的 `commentIds`（最多200个），不能用最新一条替未读分页确认；旧 `commentId` 仍表示截至该条全部已读。用户明确要求发送、修改、删除或标记已读时，调用 `canvas_comment`，传 `selectionToken/idempotencyKey/action=create|update|delete|mark_read` 与公开 Schema 要求的 `commentId/content/nodeId/expectedUpdatedAt`。修改删除继续限本人评论；不因能读团队画布就冒充他人发言。
 
 ## 项目标题与归档
 
 - `canvas_rename` 传 `selectionToken/idempotencyKey/expectedTitle/title`，两个标题均为完整字符串，取最近读取的旧标题做并发校验。网络结果未知复用原键，不能绕过标题冲突；改名不进入 `undo_edit`，用户要求改回时重读后发新改名请求。
-- `canvas_export_archive` 传 `selectionToken/idempotencyKey/format=zip|lxf`，冻结已确认完整画布与原始媒体，使用返回短期地址直接 GET 下载；文件字节不进入 MCP。下载/上传地址有效期为 15 分钟；保留 `archiveId`，地址到期通过 `canvas_get_archive(selectionToken,archiveId)` 续签同一冻结导出。
-- `canvas_import_archive` 传 `selectionToken/idempotencyKey/fileName/bytes/sha256/scope=personal|team`，团队另传 `workspaceId`；文件为用户提供的真实本地 `.zip/.lxf`，先准确计算字节数和 SHA256。拿到短期地址后直接 PUT 原文件字节，最大 1GiB。选择令牌只提供授权上下文，导入会新建画布，不覆盖当前图。
+- `canvas_export_archive` 传 `selectionToken/idempotencyKey/format=zip`，冻结已确认完整画布与原始媒体，使用返回短期地址直接 GET 下载；文件字节不进入 MCP。下载/上传地址有效期为 15 分钟；保留 `archiveId`，地址到期通过 `canvas_get_archive(selectionToken,archiveId)` 续签同一冻结导出。
+- `canvas_import_archive` 传 `selectionToken/idempotencyKey/fileName/bytes/sha256/scope=personal|team`，团队另传 `workspaceId`；文件为用户提供的真实本地 `.zip`，先准确计算字节数和 SHA256。拿到短期地址后直接 PUT 原文件字节，最大 1GiB。选择令牌只提供授权上下文，导入会新建画布，不覆盖当前图。
 - 查询或上传响应未知时，使用原 `archiveId` 查询、原键和原文件恢复；不得换键重复导入。多项目归档按每个新画布原子落盘，保留中途创建但未完成的目标供恢复，不编辑半成品；成功后逐一读取回传画布核实。以响应真实状态为准，票据创建不等于导入完成。
 - 新归档准备由 `SERVER_CANVAS_AGENT_ARCHIVE_ENABLED` 控制，未开放时不擅自启用；已有票据与已受理请求继续按原请求查询和恢复。每个完成导入目标返回 `editIdempotencyKey`，如用户要求撤销其落图，在该目标画布用此键调用 `undo_edit`，不删除画布项目。
 - 封包归档继续沿用秘密提示词过滤和在线不可变来源核验；普通用户不能用修改归档文件绕过封包保护。归档不是加密防解包格式，不能向用户宣称文件无法查看内部。旧本地 Blob 必须先恢复上传，不能把不可访问 URL 当成文件原件。
 
-## 我的素材
+## 收藏素材（个人／团队）
 
-- `canvas_list_assets` 不需画布选择令牌，读取本账号网页“我的素材”；返回 `schemaVersion/revision/v2WriteEnabled` 与每项 `remoteInsertable`。只使用返回的真实素材 ID。
-- `canvas_save_assets` 传 `selectionToken/idempotencyKey`、非空 `nodeIds` 或 `groupIds`，可带 `tags`，保存选中节点或完整封包当前显示的文本、图片或视频产出，不把全部历史混入。封包只保存隐藏生成节点的真实产出，不导出隐藏资源输入或内部标题。媒体 V2 使用稳定 `mediaId` 的个人云副本，不保存签名 URL。
+工作台“个人资产／团队资产”和画布左侧“资产”区分生成历史与收藏素材；本节只管理主动保存的收藏，不自动收录全部生成历史。
+
+- 全部素材工具支持 `scope=personal|team`，省略为个人；团队必须传真实 `workspaceId`。团队 owner/admin/member 可写，viewer 仅能读取或插入到另一个自己可写的画布；选择团队不能提升目标画布权限。
+- `canvas_list_assets` 不需画布选择令牌，读取网页共用的个人或团队素材库；返回 `schemaVersion/revision/v2WriteEnabled/canManage`、真实 `folders` 目录与每项 `remoteInsertable`。只使用返回的素材、文件夹 ID。
+- `canvas_create_asset_folder` 传稳定 `idempotencyKey/name`，可选真实 `parentId`（省略为根目录），在同一素材范围新建目录；原键重试返回原 folderId，不重复创建或覆盖后来的改名。
+- `canvas_save_assets` 传 `selectionToken/idempotencyKey`、非空 `nodeIds` 或 `groupIds`，可带 `tags/folderId`，保存当前显示的文本、图片、视频或音频，不把全部历史混入。`folderId` 来自上述目录，空字符串为根目录；素材与归档原子提交。封包只保存隐藏生成节点的真实产出，不导出隐藏资源输入或内部标题。媒体使用稳定 `mediaId` 的所选空间独立副本，不保存签名 URL；音频使用素材 snapshot V3，旧条目不自动改写。
 - `canvas_update_asset` 传独立 `idempotencyKey/assetId` 和所需 `title/tags/note/content` 补丁；只有文本素材支持 `content`。`canvas_delete_assets` 传 `idempotencyKey/assetIds`，删除意图必须明确，不代替清理画布历史。
-- `canvas_insert_asset` 传 `selectionToken/idempotencyKey/assetId/position`，按当前真实目标权限插入；保留回传 `editIdempotencyKey` 供明确撤销落图时使用；不用从下载 URL 拼一个替代素材。旧 URL 项 `remoteInsertable=false` 时不能偷用过期 URL，需要通过附件上传流程取得真实原件。
-- `USER_ASSET_V2_WRITE_ENABLED` 未开放时不自行开启或伪造 V1 URL 写入；已存在 V2 的读、编辑、插入和已受理请求恢复继续按服务端契约处理，不要求网页在线。
+- `canvas_insert_asset` 传 `selectionToken/idempotencyKey/assetId/position`，按当前真实目标权限插入；音频插入为 V14 resource 节点，需支持 V14 的服务端与协作读者。保留回传 `editIdempotencyKey` 供明确撤销落图时使用；不用从下载 URL 拼一个替代素材。旧 URL 项 `remoteInsertable=false` 时不能偷用过期 URL，需要通过附件上传流程取得真实原件。操作后重新读取素材库或画布验证结果。
+- `USER_ASSET_V2_WRITE_ENABLED` 未开放时不自行开启或伪造 V1 URL 写入；已存在 V2/V3 的读、编辑、插入和已受理请求恢复继续按服务端契约处理，不要求网页在线。未知结果保留原范围、目录与请求键重试。
+
+## 独立生成历史
+
+以下七个工具以当前连接实际公开的 Schema 为准；本轮源码尚未测试、构建或部署，旧服务端未提供时明确告知，不猜接口或用重新生成代替读取。
+
+- `canvas_list_generations`：无需选择画布，传来源 `scope=personal|team`（默认 personal），团队必须有真实 `workspaceId`；按 `kind/query/page/pageSize` 查询，`query` 匹配标题、`pageSize` 最多 100。`coverage=retained_server_results` 只覆盖仍保留的权威历史；个人只读本人、团队须当前成员，计费账户不决定归属。
+- `canvas_get_generation`：使用列表真实 `resultId` 与原来源范围读取完整正文和元数据。列表文本仅为摘录，不能当全文；不要把 nodeId、mediaId、收藏 assetId 当 resultId。
+- `canvas_preview_generation`：先按 resultId／来源授权再取得浏览用短期地址，不能将其当原件下载或持久素材身份。
+- `canvas_download_generation`：同样按 resultId／来源授权，取得原始字节的 attachment 短期地址、文件名、MIME、字节数、SHA-256 和过期时间。文本读详情；媒体地址仅在运行时使用，过期重新获取，不写画布或日志，不表示已经下载到本机。画布中已有媒体的 `canvas_download_original(selectionToken,mediaId)` 是另一种授权入口，不拿任意 mediaId 绕过历史权限。
+- `canvas_insert_generation`：先选真实目标画布并读取状态，再传 `resultId/scope/workspaceId`、目标 `selectionToken`、稳定 UUID `idempotencyKey` 和 `position`；可用真实 `connectToNodeId` 同批原子连线。服务端冻结来源／克隆媒体并权威保存，snapshot/Yjs 均不依赖网页；不套用网页 prepareOnly→客户端落图→精确 checkpoint→confirm 合同，也不 reload 整图。成功后重读目标，未知结果保持原键原参数，保留 `editIdempotencyKey` 供用户明确撤销落图。
+- `canvas_save_generation`：仅用户要求收藏时，传 resultId、来源范围与稳定幂等键，存入同一来源空间的收藏库；消费 `canSave`，团队 Viewer 不可保存，不自动批量收藏或重新生成。
+- `canvas_delete_generation`：仅用户明确删除独立历史时调用，按 `canDelete` 与服务端真实权限操作；团队仅创建者或 Owner／Admin 可删，Viewer 不可删。写不可恢复的历史墓碑并释放独立保留，不删除画布节点、节点近期结果或已收藏副本；其他引用继续保护媒体。未知结果保持原键，不复活旧记录。
+
+节点的最近 12 条／`clear_result_history`／`delete_node_result` 与独立历史是不同范围；新规则下前者不删除独立历史。旧 dismissed 或已物理清理的产物不会因升级恢复。来源可读不等于目标可写，查找／插入／收藏不等于批准生成或删除。
 
 ## 延期边界
 
@@ -219,7 +337,7 @@ Remote MCP 的规范名是 `delete_nodes`、`disconnect_connections`；旧本地
 - `group_ungroup_required`：目标仍在普通组内，按上方网页同款解组前置条件处理；它不是插件权限不足或可通过换操作名重试解决的错误。
 - “画布结构已变化”：先重新读取，核对本批是否已经生效、端点是否存在、连线是否重复、配置字段是否符合节点类型，以及封包/模板权限。旧服务端会把这些不同原因都映射为结构冲突，不能据此断言 token 过期或要求重装。已生效就确认结果；未知提交仅原键原参数恢复；确定需要修正参数且原批未生效后才用新键提交。仍失败时保留脱敏参数、画布 ID、时间和读回状态供排查，不无限换键重试或覆盖并发修改。
 - 生成 Prompt 没有变化或仍为空：检查是否错误使用了 `update_node.content`；生成 Prompt 只能写入 `configure_generation.config.prompt`。重新读取状态确认后再估价。
-- 图片或视频参数不受支持：视频使用参数定义的 `defaultValue` 或允许的 `auto`；图片使用目录 `defaultSize/defaultQuality`，`auto` 的实际默认值由估价响应确认。所选模型不可用或没有兼容默认路由时改用目录 `isDefault` 模型。先告知实际替代值再写入和估价，不要直接终止，也不要把非法值继续提交。
+- 图片或视频参数不受支持：先明确指出不支持项，保留用户显式参数；提供视频 `defaultValue`、图片 `defaultSize/defaultQuality` 或允许的 `auto` 作为候选。只有缺失值或用户已授权的默认回退才自动补齐；更换模型也须遵循用户授权。估价响应确认实际值，不继续提交非法配置，不把服务端拒绝说成已成功替换。
 - 视频剪辑素材或配置冲突：确认普通 `sourceNodeId` 已直接连接到剪辑节点，已有 direct-media 的 `sourceId/mediaId` 未丢失，媒体类型与轨道一致，且未超过轨道、片段、素材和时长上限；重新读取后携带最新 `expectedRevision` 并用新幂等键配置，新 revision 由服务端生成。视频合成不走 AI 估价或扣费。
 - 旧服务端视频合成可能已成功执行，却在启动或查询时返回“远程画布请求格式错误”（JSONB 指纹校验缺陷）。先读回节点与结果，保留原 `idempotencyKey/runId`，不能据此换键重做，也不能把未读到结果当作任务未受理；持续报错时说明需要服务端修复回执，更新插件不能根治。
 - 视频合成响应未知或长时间处理中：用原 `idempotencyKey` 重试启动，或把原 `runId` 交给 `canvas_get_workflow_run` 查询并同步结果；不要另建 run。缺少 `canvas:run` 或画布写权限时重新授权或切换到可写画布。
@@ -237,3 +355,58 @@ Remote MCP 的规范名是 `delete_nodes`、`disconnect_connections`；旧本地
 - 批量创建节点时给节点留出间距，不要堆叠在同一个位置。
 - 图片、视频、音频等媒体节点默认保留原始比例；只有用户明确要求自由变形时才改变比例。
 - 连线和布局尽量少而清楚，优先让用户一眼看懂节点关系。
+
+### 图片选项 v1
+
+- 以当前连接公开 Schema 为准：`imageOptions` 在配置、估价、生成使用同一份 v1 对象。`source` 与 `mask` 必须同时提供或同时省略，未知版本与字段拒绝；不要把选项混入 `videoParams` 或靠普通 Prompt 替代蒙版。旧请求省略仍保持原有语义，显式关闭使用 `{ "schemaVersion": 1 }`，不传 `null`。
+
+- 图片目录每个 `imageTiers` 路线返回 `supportsTransparentBackground` 和 `supportsMaskEdit`。仅在对应真实路线支持时设置，不按显示名猜测。
+- `configure_generation.config`、估价和生成请求用相同的 `imageOptions`：透明背景为 `{"schemaVersion":1,"background":"transparent"}`，输出 PNG；关闭使用 `{"schemaVersion":1}`。不提供选项时保持旧模型默认，旧画布不需要补写。
+- 蒙版编辑使用 `{"schemaVersion":1,"source":{"mediaId":"源图UUID"},"mask":{"mediaId":"蒙版UUID"}}`；source 与 mask 必须由同一尺寸与方向的图像栅格制作，mask 是透明区域表示编辑区的 PNG，两项均先通过真实上传路径取得授权云媒体 ID。它们进入冻结输入和请求身份，不能用临时 URL 代替。编辑在不支持的路线明确失败，不能丢弃 mask 后改为普通图生图。正常读取 → 配置 → 重读 → 估价 → 确认 → 同键执行顺序保持。
+
+### 视频分镜与复刻
+
+视频拉片节点是 `purpose=resource / type=video / operation=video_storyboard` 的专用分镜资料节点。它不参与普通生成输入；V2 的解析来源和分镜产物使用下节定义的专用来源关系。`canvas_get_state` 返回自包含 `storyboard`：冻结来源、可选任务 ID、不可变修订、完整镜头表、原音频与关键帧。V1 首次写入使用 V12 文档、ZIP 导出为 V10；V2 使用 V16 文档、ZIP V14，旧画布与旧 ZIP 保持原语义。
+
+- 先用 `canvas_storyboard_limits` 读取当前时长、媒体大小、镜头数和分析批次限制；恢复任务用 `canvas_list_storyboards`，已有复刻组及其来源修订用 `canvas_list_storyboard_workflows`。这三个只读工具均传 `{ "selectionToken": "当前画布凭证", "input": {} }`，不传 taskId，不创建任务或运行生成。
+- 完整解析优先使用当前服务端公开的 `canvas_quote_storyboard_analysis` → 用户确认整次费用上限 → `canvas_parse_video_storyboard`。报价传 `{ "selectionToken": "当前画布凭证", "input": { "mediaId": "当前视频媒体ID", "logicalModelId": "已选多图理解模型", "modelRoute": "已选路线", "routingMode": "fixed", "billingAccount": "personal" } }`，不传 taskId。两个工具均需 `canvas:run`，报价不创建任务、不调用模型；返回完整权威媒体引用 `source`、`maximumCredits`、`quoteKey` 与镜头/批次上限。当前按实际镜头分批调用多图理解，每批最多 5 镜头；整次上限不是固定收费，也不能当成按视频时长计费。
+- 用户确认后，用报价返回的 `source` 作为节点 `storyboard.source.media`，同时冻结来源 nodeId/resultId。先用 `canvas_apply_ops.add_node` 创建唯一 `video_storyboard` 资料节点并写入 `taskId=requestId`，再 `canvas_get_state` 重读确认；然后调用 `canvas_parse_video_storyboard`。其 input 为 `{ "requestId": "稳定UUID", "targetNodeId": "已确认的结果节点ID", "source": { "nodeId": "来源节点ID", "resultId": "当前结果ID", "mediaId": "同一来源媒体ID" }, "includeOriginalAudio": true, "analysis": { "schemaVersion": 1, "logicalModelId": "报价原值", "modelRoute": "报价原值", "routingMode": "fixed", "billingAccount": "personal", "quoteKey": "报价原值", "confirmedMaxCredits": "报价maximumCredits" } }`。未选历史结果时省略 resultId；保留原音轨不代表分析声音。服务端自动完成检测、提帧、提示词分析和结果保存，不依赖网页或 Agent 连续在线。
+- 解析后用 `canvas_get_storyboard` 读取外层 taskId 与 `input:{}`，直到真实 completed 且 projectionPending=false，再重读画布验证首帧与提示词。检测中出现的首帧只是进度，不能宣称完整解析完成；不再额外调用 `canvas_analyze_storyboard`。超时或响应未知时复用原结果节点、requestId 与完整原参数；不得换模型、换键或追加收费分析。仅明确报价失效、尚未受理时重新展示上限并确认；已受理任务继续按原冻结授权恢复。
+- `canvas_storyboard_prepare` 继续提供免费权威媒体准备，input 只传 mediaId。`canvas_create_storyboard` 保持免费检测且明确拒绝 analysis，旧任务不会因升级自动收费；用户只要镜头首帧或服务端尚未公开一键工具时使用旧流程。创建资料节点并重读确认后传 requestId、targetNodeId、source{nodeId,resultId,mediaId}、includeOriginalAudio；如用户之后要求分析已有镜头，再按 `canvas_estimate_storyboard` → 确认 → `canvas_analyze_storyboard`。没有一键工具时须说明当前支持范围，不能向旧 create 塞入付费授权。
+- 编辑用 `canvas_revise_storyboard` / `canvas_select_storyboard_frame`；副本接管用 `canvas_fork_storyboard`；取消与失败恢复用 `canvas_cancel_storyboard` / `canvas_retry_storyboard`，恢复复用原任务和已受理批次。建图用 `canvas_build_storyboard_workflow`，生成按 `canvas_quote_storyboard_workflow` → 用户确认 → `canvas_run_storyboard_workflow`；所有工具复用有效 selectionToken，并把业务参数放入 input。单任务读取、原分步估价/分析、修改、选帧、取消、重试传外层 taskId；limits、列表、一键报价/解析、create、fork、build 和复刻组 quote/run 不需要 taskId。
+- 分析、取消、改镜头、切首帧、fork 与生成复刻工作流走已发现的分镜专用工具。先读取当前配置与模型/路线，再估价并确认；同一操作重试复用原请求 ID，不能因超时重提付费分析。
+- 结构操作 `add_node` 新建分镜时必须携带 `storyboard`。`configure_video_storyboard` 必须传 `expectedStoryboardRevision` 和 `expectedTaskId`；尚无值时显式传空字符串。来源不可改，同一修订 ID 不可改内容；并发冲突整批拒绝，重新读取后再决定，不要改键盲重试。
+- `taskId + revision` 绑定必须与服务端真实任务、目标节点、来源和不可变修订匹配；已取消任务不能继续投影。现有快照可读取和复刻，关闭新建开关不影响已受理任务恢复投影。
+- 复制、模板与归档保留完整分镜和媒体引用，移除任务 ID。编辑副本先 fork 为独立免费修订，不得修改原任务。来源节点不在副本时 `source.nodeId=null`，保留来源媒体；复制处理中节点不会自动重提分析或计费。
+- 分镜表保留全部检测镜头；单次复刻选 1—10 个镜头，按时间顺序生成普通首帧/图片重绘、视频生成和视频合成节点。模型、路线和时长必须实际可用；原音频无轨时不能伪造音轨。字幕、声音分析和主体视频编辑仍保持既定暂停状态。
+
+- 视频续写仅选择目录中真实支持续写的 Seedance 2.5 路线，连接已上传视频并以 `videoParams.inputMode=video_extend` 配置普通视频生成节点；读回完整配置后走原估价/生成。声音风格是 `audioInstructions` 的可编辑文本，仅模型 `supportsInstructions=true` 时使用；不代表参考音频克隆、数值声调、字幕生成、片头延长、指定区间重拍或主体蒙版消除。
+
+- V15 导演台截图发送使用 `connections[].role="scene3d_capture"` 的来源关系，from 为原片场，to 为带匹配 `scene3dCapture.sourceNodeId/sceneId/captureId` 的真实图片；固定 `kind=image,inputIndex=1`。它不进入输入槽、上游执行、生成估价或运行快照。可读、复制和断开；普通连线菜单不得改变它的角色。MCP `connect_nodes` 可显式传该 role，仍经过编辑权限、原子校验和稳定幂等键。
+- 新发送图片冻结 `scene3dCapture.sourceImage`（与图库 `image` 同规格的 PNG 媒体引用）；来源记录仍存在时需一致。删除图库或原机位保留已发送图片及其原始媒体；同选区复制片场+图片保留来源边并重映射场景/机位，单独复制图片只保留冻结拍摄参数和图片。此字段与来源边仅 V15，V14 读者不能写入。
+- `props[id].referenceImageMediaId` 与既有 actor 字段一样，只能绑定真实可读图片。`scene.referenceImageMediaIds` 为有序唯一图片 ID（最多12），通过 `set_references.value` 整体设置或 null 删除。参考图上传先创建真实资源并确认，再绑定；Shot修订只收已确认媒体，生成仍显式选用当前冻结修订的参考图，不暗中付费。
+- `camera.follow.enabled` 缺省 true；切换到路径时写 false 保留目标、空间与偏移，重新启用跟随时同一事务停用相机路径。不得通过删除配置假装实现开关。
+
+### 导演台插件接收与属性轨
+
+`canvas_director_heartbeat` 只登记真实插件连接，必须传当前画布已有 `sceneNodeId`；`canvas_director_receive` 仅接收已经上传并放置的原回执，使用同一 `receipt.requestId` 重试，不得用登记替代上传或伪造成功。网页自行核对原件与节点。Blender 专用 OAuth 不含生成运行 scope；作为视频参考时只建立配置节点和真实输入边，后续仍需明确配置与费用确认。
+
+Scene V2 的 `put_track` 可传可选 `property`：actor 为 position/rotation/scale，camera 为 position/rotation/focalLength；camera_cut 禁止该字段。省略字段保留旧整体变换语义，禁止静默升级旧轨。
+
+镜头视频 `schemaVersion:2` 可显式替换首帧：从 `canvas_scene3d_list_generation_jobs` 中选择同 shot/revision、`succeeded` 的图片任务，冻结 `videoFirstFrameRequestId`、`videoFirstFrameResultId`、`videoFirstFrameMediaId` 三项。服务端核对源任务和真实媒体。`videoCompositionReference` 省略/true 时普通图片顺序为首帧→原构图→其他参考；false 时为首帧→其他参考，原构图仅作镜头来源和对比，必须明确告知用户。只支持单张首帧的模型需 false 且无额外参考；不能自动删除参考或把原构图冒充尾帧。替换首帧拒绝 last_frame/first_last_frame。全部来源字段参与新报价签名与持久请求身份；改变首帧需要重新报价确认，未知响应只查询/重放原任务。未传新字段的旧 V2 输入不改变语义。
+
+
+### V16 视频解析工具与 V14 ZIP
+
+- `canvas_get_state` 读取 V16 视频解析 V2 工具；旧 V12/V1 资料仍按整片解析快照读取，不自动升级、收费或铺图。ZIP 外层 V14 仅承载 V16 功能，新 reader 也继续读取旧 ZIP。
+- 打开工具先用 `add_node` 建 `video/resource`、`operation=video_storyboard`，传 `storyboard.schemaVersion=2` 和完整 `plan`。计划字段固定为 `schemaVersion=2`、`range.startUs/endUs`、`dimensions.frames/motion/segments/audio`、`output=workflow|resources|analysis`、`autoMaterialize`、`includeComposition`。时间为微秒；任务镜头与帧时间相对选区起点，修订保留冻结的 source 和 plan。未上传草稿可 `sourceStatus=pending` 且省略 source.media，不传 taskId/revision；endUs=0 只用于尚未绑定的全片草稿，接受任务前须解析为真实正数范围。
+- 用 `connect_nodes.role=storyboard_source` 将真实视频来源绑定工具，固定 `kind=video,inputIndex=1`，最多一条且与 `storyboard.source.nodeId` 一致。通过同批 `configure_video_storyboard`、断开旧线、连接新线换源；传最新 expectedTaskId/expectedStoryboardRevision 并清 taskId/revision，保留旧产物和独立证明。来源未完成真实媒体绑定时不可解析，不伪造 mediaId。
+- 远程流程保持 `prepare → quote → 用户确认完整费用上限 → parse → read → materialize/build-only → canvas_get_state`，无需网页在线。prepare/quote/parse 使用同一完整 plan；仅片段/原声提取不强制传分析模型。仅自动输出计划的新 V2 任务会自动铺图；材料化只保存真实产物、资源首帧与视频生成草稿，不执行付费视频生成。视频模型空缺时草稿可保存，运行前须补合法配置再报价确认。
+- `storyboard_output` 是工具到已保存资源的来源关系，固定 `kind=video,inputIndex=1`；target `storyboardOutput` 冻结 `schemaVersion=1,taskId,revisionId,source,plan,outputKind=frame|segment|audio,shotId?,media`。frame/segment 带真实 shotId，audio 省略；media 必须是冻结修订实际保存的首帧、片段或原声。新边验证修订与原件，现有证据独立于工具最新来源，切勿手工改 proof 或把原片充当生成结果。
+- 两种分镜来源关系和 `scene3d_capture` 都不占普通输入槽、不进入 DAG、不透传原片。首帧图片 `resource → video/generation` 必须另有真实普通输入边；模型支持视频参考时，由用户主动连接片段。解析模型与生成模型是独立配置。
+- 复制/模板/ZIP 保留冻结来源、范围、修订与 proof，清工具活动 taskId；proof.taskId 仅是历史证据。原件复制映射稳定媒体并保留 hash/真实元数据。删除工具只断关联边，已经保存的资源/工作流继续存在；清历史保留当前结果与 proof。原键重放与撤销都复用已保存身份，不重析收费或恢复用户主动删除的已交付组。
+
+
+### V17 独立创作剧本与 ZIP15（写入默认关闭）
+
+手工剧本创建、镜头/资产编辑或结构检查先读 [创作剧本教程](references/creative-script.md)。使用 `canvas_create_creative_script`、`canvas_edit_creative_script` 和 `canvas_check_creative_script`，创建/编辑后重读；工具目录与真实部署/开关分开判断。沿用稳定 Shot/资产 ID、精确 revision、原幂等键和已授权媒体，不借用普通文本正文或视频拉片、不自动生成分支或付费。不把确定性缺项检查宣传成 AI 视觉连续性验收。

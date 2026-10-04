@@ -37,6 +37,6 @@ description: 通过远程 MCP 选择或明确创建 NUV Canvas，并打开对应
 
 `undo_edit` 可按原幂等请求撤销有记录的编辑，默认保留 30 天且不覆盖之后的冲突字段；结果未知时先恢复原请求，不能把撤销或重做当成探测提交是否成功的方法。
 
-用户明确要求改画布项目标题时用 `canvas_rename` 携带最新 `expectedTitle`，不改节点标题。完整 LXF/ZIP 导入会新建画布；`canvas_import_archive` 只准备短期上传，直接 PUT 后再按 `archiveId` 查询原结果，不把准备票据当成创建成功。导出/导入详细契约见 `canvas` 技能。
+用户明确要求改画布项目标题时用 `canvas_rename` 携带最新 `expectedTitle`，不改节点标题。完整 ZIP 导入会新建画布；`canvas_import_archive` 只准备短期上传，直接 PUT 后再按 `archiveId` 查询原结果，不把准备票据当成创建成功。导出/导入详细契约见 `canvas` 技能。
 
 单次生成因秘密 Prompt 或旧模板策略拒绝时，按 `canvas` 技能核对可信工作流入口：权限允许且工具/开关已开放则使用 `canvas_quote_workflow` → 确认费用 → `canvas_run_workflow`，封包使用公开组 ID，无需打开网页。缺工具或开关关闭时说明入口尚未开放，不能通过展开、复制或读隐藏 Prompt 绕过。
