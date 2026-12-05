@@ -8,9 +8,17 @@ This repository contains the public **NUV Studio** Codex plugin and the optional
 - `canvas-agent/`: optional local HTTP bridge, MCP server, and Agent adapters for development or private deployments
 - `.github/workflows/publish-canvas-agent.yml`: npm release workflow
 
+## 0.4.5
+
+This release updates the [plugin skills and reference guides](plugins/infinite-canvas/README.md) for workflow status and recovery, canvas operations, and media tools. Codex discovers the tools and options enabled on the connected site at runtime.
+
+- The CN2 web entrances `https://cn.nuvhub.vip` and `https://canvas-cn.nuvhub.vip` use MCP and OAuth at `https://nuvhub.vip` and `https://canvas.nuvhub.vip` respectively. Test sites use their own connection settings.
+- Image options v2 require support from the selected model route. Export new 3D preview videos in the browser and use MCP to inspect or recover previously accepted server jobs.
+- The install identifier is `nuv-canvas@nuv-canvas-agent`. Its default endpoint is `https://nuvhub.vip/mcp` with OAuth client `nuv-codex-public` and the existing canvas scopes.
+
 ## 0.4.4 (2026-10-04)
 
-The plugin manifest is **0.4.4**. This plugin release does not confirm that a new backend is live in production. The default Remote MCP remains `https://nuvhub.vip/mcp`, with OAuth public client `nuv-codex-public` and scopes `canvas:read`, `canvas:write`, `canvas:run`. Both marketplace files and the installation identifier `nuv-canvas@nuv-canvas-agent` remain unchanged.
+Version **0.4.4** documented the original connector flow, generation history, and the initial creative planning and script tools.
 
 - **Connector teaching:** on servers with the new UI, open **连接 Agent** at the top right of the canvas. Follow the connector's site-specific URL, same-origin OAuth resource, public client and exact callback instructions; do not overwrite the bundled connection or silently fall back to another tenant. Codex, Claude and Cursor use the provided prefilled entry points; ChatGPT follows the manual connector setup. Public clients do not require a Client Secret. Opening a client does not verify installation or authorization; client version, plan and real OAuth behavior require test-site verification. Legacy connection instructions remain available for older servers.
 - **Personal/team generation history:** the source documentation covers these seven tools, only when the connected server actually exposes them:

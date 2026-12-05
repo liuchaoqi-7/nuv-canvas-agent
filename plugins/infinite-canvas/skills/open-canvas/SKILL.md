@@ -5,14 +5,15 @@ description: 通过远程 MCP 选择或明确创建 NUV Canvas，并打开对应
 
 # Open NUV Canvas
 
-当用户要求打开、进入或使用 NUV Canvas 时，通过用户已选定的远程 NUV MCP（插件 `infinite-canvas` 或直连 `nuv-site-*`） 选择云端画布。不要要求用户启动本机服务、填写地址或复制密钥，也不要通过网页按钮代替工具选择。
+当用户要求打开、进入或使用 NUV Canvas 时，通过用户已选定的远程 NUV MCP（插件 `infinite-canvas` 或直连 `nuv-site-*`） 选择云端画布。以远程列表与选择工具确认目标，不通过网页按钮代替工具选择。
 
 ## 工具选择
 
 - 沿用用户已选定的远程连接：插件内置 `infinite-canvas` 或画布连接教程创建的 `nuv-site-*`。直连无需额外安装 marketplace 插件；没有明确连接时默认使用插件内置的统一远程 `infinite-canvas` MCP；一次 OAuth grant 只绑定授权页选中的一个主站或代理站账号。用户明确站点时沿用本次网页授权的选择，并在 `canvas_select` 或 `canvas_create` 返回 `webUrl` 后核对 Host；不能按邮箱猜测。
 - 当前 grant 不属于目标站点时停止操作，在当前 MCP 设置重新授权并核对正确账号；统一网关通过网页账号选择页选择，再新建对话验收。用户明确的 `nuv-site-*` 直连必须沿用它的配置和授权；主站手动连接仍使用统一网关账号选择，代理直连固定该代理站。重新授权命令使用实际 MCP 名称；不得在统一入口与直连服务器之间静默跨站回退。
-- 不要使用“当前网页画布”或 `infinite-canvas-local` 的本地兼容接口，也不要检查本地插件缓存来代替远程选择。
-- 远程工具列表没有 `canvas_list` 时停止画布操作。插件方式检查安装、启用及插件详情中的 MCP；直连方式检查对应 `nuv-site-*` 配置和授权，不要求另装插件。建议新建对话验证，仍未加载才重开 Codex。`codex mcp get <名称>` 只用于检查手动注册配置，查不到插件内置项不能据此认定插件失效；结合插件详情和实际工具列表。只有确认旧同名 `npx/stdio` 配置且用户已改用远程插件时才按 README 清理该项，不默认重装、删配置或回退本机 Agent。
+- CN2 页面 `https://cn.nuvhub.vip`、`https://canvas-cn.nuvhub.vip` 分别使用 `https://nuvhub.vip/mcp`、`https://canvas.nuvhub.vip/mcp`；历史两个 `:3000` Origin 保留各自同一映射。仅这四个精确入口适用，MCP、发现与 OAuth 使用原站，返回原站 `webUrl` 是合法对应；继续核对账号与画布 ID，不连接备用域名的 `/mcp`。
+- 不要检查插件缓存来代替远程列表和选择。
+- 远程工具列表没有 `canvas_list` 时停止画布操作。插件方式检查安装、启用及插件详情中的 MCP；直连方式检查对应 `nuv-site-*` 配置和授权，不要求另装插件。建议新建对话验证，仍未加载才重开 Codex。`codex mcp get <名称>` 只用于检查手动注册配置，查不到插件内置项不能据此认定插件失效；结合插件详情和实际工具列表。不默认重装或删除正常连接配置。
 
 ## 工作流
 
@@ -21,7 +22,7 @@ description: 通过远程 MCP 选择或明确创建 NUV Canvas，并打开对应
 3. 只有用户明确说要新建画布时，才在读取列表后调用 `canvas_create`。没有画布、名称不存在或选择失败时，绝不自动调用 `canvas_create`。用户明确要求从模板新建时，先用 `canvas_list_templates`（`system/personal/workspace`，团队目录传 `workspaceId`）选定真实模板；必要时用 `canvas_get_template_taxonomy` 读取分类，再调用 `canvas_create_from_template`，传 `templateId/scope=personal|team/idempotencyKey`，团队画布另传 `workspaceId`。这是新建画布，不是插入当前画布；未知结果保持原键和全部参数恢复。
 4. 从 `canvas_select`、`canvas_create` 或 `canvas_create_from_template` 结果取得 `selectionToken`，立即把它显式传给 `canvas_get_state`，确认所选画布和访问权限。
 5. 用户确实要求打开网页时，使用工具返回的 `webUrl` 作为最终地址，通过当前环境可用的浏览器打开能力直接打开；不要自行拼接地址。用户只要求 Codex 修改画布时，不必强制打开网页。
-6. 用户接着要求编辑时，若当前连接提供 `canvas_get_editing_capabilities`，先用它发现操作；传可选 `operation` 可查看单项 Schema，无需选择令牌。简单单项可用 `canvas_<操作名>`，多步依赖用原子 `canvas_apply_ops`；单节点/选区复制使用 `copy_selection`，保留子组打外组使用 `group_selection`，已有结果选择/清理使用 `select_node_result/clear_result_history`，原文件下载地址使用 `canvas_download_original`；以当前 Remote MCP 的公开工具 Schema 组织操作，并使用同插件的 `canvas` 技能核对字段。删除节点规范名为 `delete_nodes`，删除一条或多条线为 `disconnect_connections`（传连接 `ids`）；不要使用旧本地桥接的 `delete_node/delete_connections`，也不要为断线删除重建节点。普通组成员删除仍需先解组；仅当用户明确要解组时才提交 `ungroup` → `delete_nodes` 原子批次，否则说明所需结构变化，不自动解组。嵌套普通组解组后，成员仍可能归属父组；提交前核对父链，解组后重读确认，不得自动逐层解组。
+6. 用户接着要求编辑时，若当前连接提供 `canvas_get_editing_capabilities`，先用它发现操作；传可选 `operation` 可查看单项 Schema，无需选择令牌。简单单项可用 `canvas_<操作名>`，多步依赖用原子 `canvas_apply_ops`；单节点/选区复制使用 `copy_selection`，保留子组打外组使用 `group_selection`，已有结果选择/清理使用 `select_node_result/clear_result_history`，原文件下载地址使用 `canvas_download_original`；以当前 Remote MCP 的公开工具 Schema 组织操作，并使用同插件的 `canvas` 技能核对字段。删除节点规范名为 `delete_nodes`，删除一条或多条线为 `disconnect_connections`（传连接 `ids`）；按当前公开规范名调用，不要为断线删除重建节点。普通组成员删除仍需先解组；仅当用户明确要解组时才提交 `ungroup` → `delete_nodes` 原子批次，否则说明所需结构变化，不自动解组。嵌套普通组解组后，成员仍可能归属父组；提交前核对父链，解组后重读确认，不得自动逐层解组。
 7. 后续每次 `canvas_get_state` 或 `canvas_apply_ops` 都显式携带同一个 `selectionToken`。用户要求切换画布时重新执行 `canvas_list` 和 `canvas_select`。
 
 ## OAuth 与错误
@@ -33,7 +34,7 @@ description: 通过远程 MCP 选择或明确创建 NUV Canvas，并打开对应
 
 ## 后续操作
 
-选中画布后，云端编辑、模板插入/保存、分享、媒体派生与已开放的工作流执行都不要求网页保持在线。`canvas` 技能包含完整操作契约；不要因用户关闭网页而切回本机桥接。真实权限仍由服务端判断：普通用户可整体操作已有封包，创建和展开封包仍限平台管理员。新工作流与素材版本写入须由部署开关开放，不能擅自启用。
+选中画布后，云端编辑、模板插入/保存、分享、媒体派生与已开放的工作流执行都不要求网页保持在线。`canvas` 技能包含完整操作契约。真实权限仍由服务端判断：普通用户可整体操作已有封包，创建和展开封包仍限平台管理员。新工作流与素材版本写入须由部署开关开放，不能擅自启用。
 
 `undo_edit` 可按原幂等请求撤销有记录的编辑，默认保留 30 天且不覆盖之后的冲突字段；结果未知时先恢复原请求，不能把撤销或重做当成探测提交是否成功的方法。
 
