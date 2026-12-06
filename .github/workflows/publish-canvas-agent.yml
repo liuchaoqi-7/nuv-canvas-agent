@@ -1,81 +1,21 @@
-name: Publish Canvas Agent
+name: Retire the legacy Canvas Agent npm package
 
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - "canvas-agent/**"
-      - ".github/workflows/publish-canvas-agent.yml"
   workflow_dispatch:
 
-permissions:
-  contents: read
-  id-token: write
-
-concurrency:
-  group: publish-canvas-agent
-  cancel-in-progress: false
+permissions: {}
 
 jobs:
-  publish:
+  deprecate:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: canvas-agent
-
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: 22
+          node-version: '22'
           registry-url: https://registry.npmjs.org
 
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
-        with:
-          bun-version: "1.3.13"
-
-      - name: Install dependencies
-        run: bun install --frozen-lockfile
-
-      - name: Check package version
-        id: package
-        shell: bash
-        run: |
-          name=$(node -p "require('./package.json').name")
-          version=$(node -p "require('./package.json').version")
-          echo "name=$name" >> "$GITHUB_OUTPUT"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          error_file="$(mktemp)"
-          trap 'rm -f "$error_file"' EXIT
-          if published=$(npm view "$name@$version" version 2>"$error_file"); then
-            echo "already_published=true" >> "$GITHUB_OUTPUT"
-            echo "$name@$published is already published; running tests without publishing it again."
-            exit 0
-          fi
-          if ! grep -Eq 'E404|404 Not Found' "$error_file"; then
-            cat "$error_file" >&2
-            echo "Unable to verify the npm package version; refusing to publish." >&2
-            exit 1
-          fi
-          echo "already_published=false" >> "$GITHUB_OUTPUT"
-
-      - name: Require npm credentials
-        if: steps.package.outputs.already_published != 'true'
-        env:
-          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: |
-          test -n "$NPM_TOKEN" || { echo "NPM_TOKEN is required for Canvas Agent publishing." >&2; exit 1; }
-
-      - name: Test
-        run: bun run test
-
-      - name: Audit dependencies
-        run: bun audit --audit-level=high
-
-      - name: Publish to npm
-        if: steps.package.outputs.already_published != 'true'
-        run: npm publish --access public --provenance
+      - name: Deprecate the local bridge on npm
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: npm deprecate 'nuv-canvas-agent@*' 'Retired legacy local bridge. Connect to NUV through remote MCP and browser OAuth. See https://nuvhub.vip/agent/connect.md'

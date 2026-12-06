@@ -8,4 +8,4 @@ Include the affected version, reproduction steps, impact, and any suggested miti
 
 ## Scope
 
-This repository contains only the public NUV Canvas Agent and Codex plugin. Reports about the private NUV web application or hosted service should use the support channel provided by that service.
+This repository contains only the public NUV Studio Codex plugin. Reports about the private NUV web application or hosted service should use the support channel provided by that service.

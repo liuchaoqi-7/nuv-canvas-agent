@@ -8,6 +8,10 @@ NUV Studio 插件通过远程 OAuth MCP 把 Codex 与 NUV Canvas 云画布连接
 
 画布 V13 支持通过 `update_node.patch.metadata` 编辑六种 `accent` 色标与最长 128 字符的稳定 `stackId`，传 `null` 清除对应字段，继续遵守画布和模板权限。3D 片场通过已开放的专用创建与编辑工具处理，不用普通 metadata 注入场景；拍摄来源仅作只读投影，生成结果的样片/正片标记由服务端继承。具体 Schema、错误和操作边界见 [画布技能](skills/canvas/SKILL.md)。
 
+## 0.4.6
+
+桌面端统一通过目标站点的远程 MCP 和网页 OAuth 接入。已有连接须核对目标站点，并能调用远程 `canvas_list` 和 `canvas_select`。旧本机桥已退役，遇到不支持 NUV OAuth 的客户端时停止接入并说明缺少的适配。
+
 ## 0.4.5（2026-12-06）
 
 本版更新插件技能和参考资料：补齐 CN2 标准 HTTPS 入口映射、图片选项 v2、浏览器 3D 预演导出与历史后台任务恢复，并同步工作流运行态、创作工具和媒体操作说明。安装标识、生产 MCP URL、OAuth client 和 scopes 保持不变。

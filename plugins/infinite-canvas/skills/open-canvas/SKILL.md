@@ -28,7 +28,7 @@ description: 通过远程 MCP 选择或明确创建 NUV Canvas，并打开对应
 ## OAuth 与错误
 
 - 工具提示未登录、授权失效或账号不属于目标站点时，先在当前连接的 MCP 设置重新授权；插件方式也可从 NUV Studio 详情点击“授权/登录”，统一网关在网页选择正确账号；界面无响应时再使用 `codex mcp login <当前MCP名称> --scopes canvas:read,canvas:write,canvas:run`，新建对话后从 `canvas_list` 重新开始。
-- 工具返回“当前没有已连接画布”时，从远程 `canvas_list` 和 `canvas_select` 重新开始，不能回退到本地网页连接；若远程列表工具不可用，按“工具选择”中的连接排查方式停止并说明。
+- 工具返回“当前没有已连接画布”时，从远程 `canvas_list` 和 `canvas_select` 重新开始，旧本机桥已退役，若远程列表工具不可用，按“工具选择”中的连接排查方式停止并说明。
 - 权限不足、画布删除或 `selectionToken` 失效时，说明真实错误并重新列出可访问画布；不要切换到其他账号、站点或自动新建。
 - `selectionToken` 只在工具之间传递，不向用户展示，不保存到文件，也不跨 Codex 对话复用。
 
