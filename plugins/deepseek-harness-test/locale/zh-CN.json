@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "NUV Studio（测试站）",
+    "description": "在浏览器授权后，通过 NUV 测试站的远程 MCP 读取和操作画布。"
+  }
+}

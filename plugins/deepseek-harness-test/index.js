@@ -3,7 +3,7 @@ export const inject = ["mcpManager", "mcpAccounts"];
 
 const endpoint = "https://test.nuvhub.vip/mcp";
 const server = "nuv-studio-test";
-const text = (zh, en) => ({ "zh-CN": zh, "en-US": en });
+const text = (zh, en) => ({ "zh-cn": zh, en });
 
 const copy = {
     title: text("NUV Studio 测试站账号", "NUV Studio test account"),
