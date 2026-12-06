@@ -1,0 +1,17 @@
+{
+  "name": "nuv-studio-harness-test",
+  "version": "0.1.0-beta.1",
+  "description": "NUV Studio test-site connector for DeepSeek Harness",
+  "license": "MIT",
+  "type": "module",
+  "exports": "./index.js",
+  "files": ["index.js", "cordis.patch.yml"],
+  "engines": { "dsh": ">=0.2.3-alpha.4" },
+  "dsh": {
+    "bundle": { "patch": ["./cordis.patch.yml"] },
+    "meta": {
+      "title": "NUV Studio（测试站）",
+      "description": "在浏览器授权后，通过 NUV 测试站的远程 MCP 读取和操作画布。"
+    }
+  }
+}
