@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "nuv-studio": {
+      "type": "streamableHttp",
+      "url": "https://nuvhub.vip/mcp",
+      "timeout": 30000
+    }
+  }
+}

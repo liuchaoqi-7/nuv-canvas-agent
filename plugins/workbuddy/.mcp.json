@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "nuv-studio": {
+      "type": "http",
+      "url": "https://nuvhub.vip/mcp"
+    }
+  }
+}

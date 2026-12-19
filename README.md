@@ -1,39 +1,34 @@
-# NUV Studio
+# NUV Studio Agent Plugins
 
-NUV Studio connects Codex to NUV cloud canvases over remote MCP and browser OAuth.
-The default endpoint is `https://nuvhub.vip/mcp`.
+NUV Studio connects mainstream AI Agent clients to NUV cloud canvases over remote
+Streamable HTTP MCP and browser OAuth 2.1 (PKCE `S256`). The default production
+endpoint is `https://nuvhub.vip/mcp`.
 
-## Connect from a canvas
+## Supported Clients in This Repository
 
-Open the target canvas, choose **连接 Agent**, select your client, then send its
-connection prompt. Complete account authorization in the NUV browser page.
-After connecting, call `canvas_list` and `canvas_select` to identify the canvas
-before reading it.
+| Client | Package Path | Setup Method |
+| --- | --- | --- |
+| **Codex** | `plugins/infinite-canvas/` | `codex plugin marketplace add https://github.com/liuchaoqi-7/nuv-canvas-agent.git --ref main` then `codex plugin add nuv-canvas@nuv-canvas-agent` |
+| **Claude Code** | `plugins/claude-code/` + `.claude-plugin/marketplace.json` | Install via Claude Code plugin marketplace, or run `claude mcp add --transport http --client-id nuv-claude-code-public --callback-port 18423 nuv-studio https://nuvhub.vip/mcp` and `/mcp` |
+| **Google Antigravity** | `plugins/antigravity/` | `agy plugin install ./plugins/antigravity`, or add `https://nuvhub.vip/mcp` with Automatic OAuth (CIMD) |
+| **DeepSeek Harness (0.3.0+)** | `plugins/deepseek-harness/` | In Harness **Plugins -> Add Plugin**, install `git+https://github.com/liuchaoqi-7/nuv-canvas-agent.git#main&path:/plugins/deepseek-harness` |
+| **WorkBuddy (Tencent)** | `plugins/workbuddy/` + `.workbuddy-plugin/marketplace.json` | Direct local install (no review needed): add `https://nuvhub.vip/mcp` (`type: "http"`) to `~/.workbuddy/mcp.json` (auto OAuth via RFC 7591 DCR) and copy `plugins/workbuddy/skills/*` to `~/.workbuddy/skills/` |
 
-See the [NUV client connection guide](https://nuvhub.vip/agent/connect.md) for
-Claude, Cursor and other clients. Each client needs its own compatible remote
-OAuth setup. If setup cannot complete in that client, report the missing
-adaptation and stop. The legacy local bridge and its npm setup are retired.
+For Cursor, Claude Desktop/Web, ChatGPT, and other Streamable HTTP MCP clients,
+see the [NUV client connection guide](https://nuvhub.vip/agent/connect.md).
 
-## Install in Codex
+## Connect From a Canvas
 
-These commands install the Codex plugin from this marketplace:
+1. Complete the one-time remote MCP installation and browser OAuth authorization
+   for your client (see each client's README or the **连接 Agent** dialog in NUV).
+2. Start a fresh conversation once connected, then copy or open the focused
+   read-only canvas prompt from **连接 Agent**.
+3. The Agent calls `canvas_list` -> `canvas_select` -> `canvas_get_state`,
+   summarizes the canvas, and waits for your next instruction.
 
-```sh
-codex plugin marketplace add https://github.com/liuchaoqi-7/nuv-canvas-agent.git --ref main
-codex plugin add nuv-canvas@nuv-canvas-agent
-```
+The legacy local bridge and its npm setup are retired.
 
-Start a new conversation and ask Codex to list your canvases. Complete NUV
-authorization when the browser opens. For a test or proxy site, follow its
-canvas prompt to add that site's separate remote connection.
+## Releases and Security
 
-Read the [plugin guide](plugins/infinite-canvas/README.md) for OAuth login,
-updates and capabilities. Tool availability follows the connected site's
-deployment and your account permissions.
-
-## Releases and security
-
-See the [changelog](CHANGELOG.md) for release notes and
-[security policy](SECURITY.md) for private vulnerability reporting.
-The plugin is released under the [AGPL-3.0 license](LICENSE).
+See [CHANGELOG.md](CHANGELOG.md) for release notes and [SECURITY.md](SECURITY.md)
+for private vulnerability reporting. Released under [AGPL-3.0](LICENSE).

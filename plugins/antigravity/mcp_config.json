@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "nuv-studio": {
+      "url": "https://nuvhub.vip/mcp",
+      "oauth": {
+        "clientId": "nuv-antigravity-public"
+      }
+    }
+  }
+}

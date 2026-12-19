@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "NUV Studio",
+    "description": "Connect to NUV Studio cloud canvases over remote OAuth MCP to inspect, edit, manage media, and run workflows."
+  }
+}

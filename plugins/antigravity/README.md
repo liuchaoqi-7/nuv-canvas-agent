@@ -1,0 +1,19 @@
+# NUV Studio · Google Antigravity 插件
+
+通过远程 Streamable HTTP MCP 与浏览器 OAuth（PKCE `S256`）连接 Google Antigravity（App / CLI / IDE）与 NUV Studio 云画布，自带完整画布操作技能。
+
+## 方式一：安装本插件（含完整画布技能）
+
+```sh
+agy plugin validate --strict ./plugins/antigravity
+agy plugin install ./plugins/antigravity
+```
+
+安装后在 Antigravity 打开 **Plugins → Installed → MCP Servers**（Knowledge Work 布局请先在设置中切换为 Software Engineering），找到 `nuv-studio` 点击 **Authenticate** 完成浏览器授权；CLI 用户也可直接输入 `/mcp` 选中 `nuv-studio` 完成认证。
+
+## 方式二：直接添加远程 MCP（支持 CIMD 自动发现）
+
+NUV 服务端已白名单 Antigravity 官方 CIMD（`https://antigravity.google/oauth/client-metadata.json`）与回调地址（`https://antigravity.google/oauth-callback`）：
+
+1. 在 Antigravity App 打开 **Plugins → Installed → MCP Servers → + → + Custom**，填入目标站点地址（主站 `https://nuvhub.vip/mcp`，代理站或测试站填对应 `/mcp`），**OAuth client** 保持 **Automatic**，点击 **Add** 后点击 **Authenticate**。
+2. 或在 CLI 执行 `agy mcp add nuv-studio https://nuvhub.vip/mcp` 后通过 `/mcp` 登录。

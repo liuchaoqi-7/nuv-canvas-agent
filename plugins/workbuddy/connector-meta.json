@@ -1,0 +1,32 @@
+{
+  "name": "NUV Studio",
+  "name_zh": "NUV Studio 云画布",
+  "name_en": "NUV Studio",
+  "description": "Connect WorkBuddy to NUV Studio cloud canvases over remote OAuth MCP to inspect, edit, manage media, and run workflows.",
+  "description_zh": "通过远程 OAuth MCP 连接 NUV Studio 云画布，读取与编辑节点结构、管理素材并按确认报价运行生成工作流。",
+  "description_en": "Connect WorkBuddy to NUV Studio cloud canvases over remote OAuth MCP to inspect, edit, manage media, and run workflows.",
+  "source": "nuv-studio",
+  "type": "mcp",
+  "version": "0.1.0",
+  "auth_mode": "server-side",
+  "minWorkbuddyVersion": "4.24.0",
+  "examples_zh": [
+    "列出我的 NUV Studio 云画布",
+    "只读查看我指定的 NUV 画布并总结节点和素材结构",
+    "为当前画布的生成节点估价，确认后再执行生成"
+  ],
+  "examples_en": [
+    "List my NUV Studio cloud canvases",
+    "Inspect my selected NUV canvas and summarize its nodes and assets",
+    "Estimate generation credits for a node on my canvas before running it"
+  ],
+  "server_auth": {
+    "auth_type": "mcp_oauth",
+    "data": {
+      "mcp_oauth": {
+        "server_url": "https://nuvhub.vip/mcp",
+        "scopes": "canvas:read canvas:write canvas:run"
+      }
+    }
+  }
+}

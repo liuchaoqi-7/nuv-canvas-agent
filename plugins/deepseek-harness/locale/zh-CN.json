@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "NUV Studio",
+    "description": "通过远程 OAuth MCP 连接 NUV Studio 云画布，读取与编辑节点、管理素材并按确认报价运行生成工作流。"
+  }
+}

@@ -1,5 +1,12 @@
 # 更新记录
 
+## 0.5.0
+
+- 新增 **Claude Code** 插件与市场清单（`.claude-plugin/marketplace.json`、`plugins/claude-code/`），预配置 `nuv-claude-code-public` 与 `canvas:read canvas:write canvas:run` 权限及完整画布技能。
+- 新增 **Google Antigravity** 插件包（`plugins/antigravity/`），支持 `plugin.json`、`mcp_config.json`（`nuv-antigravity-public` / CIMD 自动发现）及完整画布技能。
+- 新增 **DeepSeek Harness** 正式插件（`plugins/deepseek-harness/`），支持 `mcpManager` + `mcpAccounts` 原生远程 OAuth 与自定义站点配置。
+- 新增 **WorkBuddy** 直接本地安装包（`.workbuddy-plugin/marketplace.json`、`plugins/workbuddy/`），无需市场审核即可通过远程 HTTP MCP（RFC 7591 DCR）与 `~/.workbuddy/skills/` 接入，同时保留开放平台连接器元数据。
+
 ## 0.4.6
 
 - 下线旧本机桥的源码、安装说明和 npm 发布流程。桌面接入统一使用目标站点的远程 MCP 和网页 OAuth，无法授权时停止接入。

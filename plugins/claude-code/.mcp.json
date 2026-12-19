@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "nuv-studio": {
+      "type": "http",
+      "url": "https://nuvhub.vip/mcp",
+      "oauth": {
+        "clientId": "nuv-claude-code-public",
+        "callbackPort": 18423,
+        "scopes": "canvas:read canvas:write canvas:run"
+      }
+    }
+  }
+}

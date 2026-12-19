@@ -1,0 +1,18 @@
+{
+  "name": "nuv-canvas-agent",
+  "owner": {
+    "name": "NUV"
+  },
+  "interface": {
+    "displayName": "NUV Studio"
+  },
+  "plugins": [
+    {
+      "name": "nuv-canvas",
+      "source": "./plugins/workbuddy",
+      "description": "Connect WorkBuddy to NUV Studio cloud canvases over remote OAuth MCP to inspect, edit, manage media, and run workflows.",
+      "version": "0.5.0",
+      "category": "productivity"
+    }
+  ]
+}
