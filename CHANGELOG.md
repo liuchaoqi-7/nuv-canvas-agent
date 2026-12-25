@@ -1,5 +1,12 @@
 # 更新记录
 
+## 0.6.0（2026-12-25）
+
+- **全客户端同步升级至 NUV MCP v2（配套 NUV `v0.5.323`）**：覆盖 Codex、Claude Code、Google Antigravity、WorkBuddy 与 DeepSeek Harness 全套 5 个插件包。
+- **大幅降低上下文 Token 消耗**：服务端默认 `/mcp` 精简为 41 个高内聚开箱工具（含模板、分享、归档、站内助手与视频去字幕，零 `OutputSchema` 冗余；38 个 `studio_*` 运营工具独立隔离至 `/mcp/studio`）；各插件 `SKILL.md` 从约 125 KB 瘦身至约 7 KB，并补充 AI 图层拆分、创作中心应用与 15 种工作流蓝图、Astra 代码视频/网页（含分享与切版本）、3D 片场与 Sculta 造物 4 篇按需领域参考。
+- **全客户端直传 `canvasId` 与自动 `canvas:run` 授权发现**：更新全套 `open-canvas` 技能与 DeepSeek Harness 系统指引移除已下线的 `canvas_select`；配合服务端 `401 WWW-Authenticate` 自动声明 `canvas:read canvas:write canvas:run`，修复 Antigravity 等自动发现客户端缺少执行权限的问题（早期已登录客户端重新授权一次即可生效）；同步修复 `plugins/deepseek-harness-test` 缺少 `canvas:run` 权限的配置。
+- **新增能力与并发独立结算**：支持 `canvas_generate` 自动继承节点参数与上游素材、多图并发独立计费、`canvas_wait_run` 服务端挂起零 Token 等待与 `canvas_inspect_media` 质检宫格/视频抽帧。
+
 ## 0.5.0
 
 - 新增 **Claude Code** 插件与市场清单（`.claude-plugin/marketplace.json`、`plugins/claude-code/`），预配置 `nuv-claude-code-public` 与 `canvas:read canvas:write canvas:run` 权限及完整画布技能。

@@ -38,7 +38,7 @@ export function apply(ctx) {
         oauth: {
             credentialKey: "mcp-client/nuv-studio-test",
             clientId: "nuv-harness-public",
-            scope: "canvas:read canvas:write",
+            scope: "canvas:read canvas:write canvas:run",
         },
     });
     ctx.effect(() => ctx.mcpAccounts.register({ server, packageName: name, copy }), "NUV Studio test account");

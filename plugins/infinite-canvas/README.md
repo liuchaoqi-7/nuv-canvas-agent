@@ -8,6 +8,15 @@ NUV Studio 插件通过远程 OAuth MCP 把 Codex 与 NUV Canvas 云画布连接
 
 画布 V13 支持通过 `update_node.patch.metadata` 编辑六种 `accent` 色标与最长 128 字符的稳定 `stackId`，传 `null` 清除对应字段，继续遵守画布和模板权限。3D 片场通过已开放的专用创建与编辑工具处理，不用普通 metadata 注入场景；拍摄来源仅作只读投影，生成结果的样片/正片标记由服务端继承。具体 Schema、错误和操作边界见 [画布技能](skills/canvas/SKILL.md)。
 
+## 0.6.0（MCP v2 全面瘦身与能力对齐）
+
+- **工具面大幅精简（213 → 41 开箱内置工具，零 `OutputSchema` 冗余）**：移除 33 个重复 `canvas_<op>`、13 个未完成主体作业工具、4 个退役服务端白模渲染工具，并将 38 个 `studio_*` 运营工具彻底隔离到 `/mcp/studio`（或 `nuv_ts_` 凭证）；Blender 导演台（`nuv-blender-public`）独立路由至专属 10 工具兼容面；模板、分享、归档、站内助手与视频去字幕全部开箱内置在默认 `/mcp`，无需改 URL 参数。
+- **OAuth 自动发现完整权限**：未授权 `401 WWW-Authenticate` 自动声明 `canvas:read canvas:write canvas:run`，Antigravity、WorkBuddy、Cursor、Claude Code/Desktop、ChatGPT 等标准客户端登录即可直接生成与运行工作流（同时向后兼容存量读写令牌与 Blender）。
+- **去打断式确认与去冗余往返**：所有工具支持直传 `canvasId`（兼容 `selectionToken`）；`canvas_generate`/`canvas_quote` 自动继承节点已配置的尺寸/画质/数量/音视频参数与上游连线参考素材；取消强制 `quoteToken`、手写 `idempotencyKey`、微秒时间戳与 1 MiB `stateVector` 搬运；写操作默认 `resultMode=summary`，模型列表默认轻量 `quickSpec`。
+- **账务与并发修复**：`canvas_generate` 多张生图（`count>1`）自动并发扇出独立 `count=1` 子请求，各自独立租约、超时与扣费/退款，单张失败绝不影响已成功图片。
+- **补齐 7 项平台新能力**：新增 `canvas_wait_run`（服务端挂起零 Token 等待）、`canvas_inspect_media`（原生 `ImageContent` 质检宫格与视频抽帧）、`canvas_decompose_image_layers`（AI 图层拆分，支持 NB3 按次与 Seedream 5.5 按层双计费）、`canvas_list_creative_apps` / `canvas_run_creative_app`、`canvas_web_artifacts`（Astra 代码视频与交互网页，含分享与切版本）、`canvas_build_workflow_blueprint`（15 种一键蓝图）与 `canvas_scene3d_build_sculta_prop`（Sculta 3D 造物）。
+- **技能正文瘦身**：`skills/canvas/SKILL.md` 从约 125 KB 压缩至约 7 KB，按需拆分领域参考文档。
+
 ## 0.4.6
 
 桌面端统一通过目标站点的远程 MCP 和网页 OAuth 接入。已有连接须核对目标站点，并能调用远程 `canvas_list` 和 `canvas_select`。旧本机桥已退役，遇到不支持 NUV OAuth 的客户端时停止接入并说明缺少的适配。

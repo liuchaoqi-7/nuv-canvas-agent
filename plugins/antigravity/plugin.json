@@ -1,7 +1,7 @@
 {
   "name": "nuv-studio",
   "displayName": "NUV Studio",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Connect Google Antigravity to NUV Studio cloud canvases over remote OAuth MCP to inspect, edit, manage media, and run workflows.",
   "logo": "assets/icon.png",
   "author": {
@@ -13,6 +13,6 @@
   "suggestedPrompts": [
     "列出我的 NUV Studio 画布",
     "只读查看我指定的 NUV 画布并总结节点结构",
-    "为当前画布的生成节点估价并在确认后执行"
+    "为当前画布一键搭建蓝图工作流并执行生成"
   ]
 }

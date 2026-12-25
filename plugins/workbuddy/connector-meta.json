@@ -7,7 +7,7 @@
   "description_en": "Connect WorkBuddy to NUV Studio cloud canvases over remote OAuth MCP to inspect, edit, manage media, and run workflows.",
   "source": "nuv-studio",
   "type": "mcp",
-  "version": "0.1.0",
+  "version": "0.6.0",
   "auth_mode": "server-side",
   "minWorkbuddyVersion": "4.24.0",
   "examples_zh": [

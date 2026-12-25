@@ -1,6 +1,6 @@
 {
   "name": "nuv-studio-harness",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "NUV Studio remote OAuth MCP connector for DeepSeek Harness",
   "license": "AGPL-3.0",
   "type": "module",

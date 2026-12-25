@@ -1,6 +1,6 @@
 {
   "name": "nuv-canvas",
-  "version": "0.4.6",
+  "version": "0.6.0",
   "description": "Use NUV Studio remote OAuth MCP to edit cloud canvases, manage media and templates, and run available workflows without an open browser.",
   "author": {
     "name": "NUV"
@@ -19,8 +19,8 @@
     "capabilities": ["Canvas", "MCP", "OAuth"],
     "defaultPrompt": [
       "列出我的 NUV Canvas 画布",
-      "先列出并选择已有画布，再上传这个附件",
-      "在当前画布估价并生成图片，或把上传素材编排为视频"
+      "读取指定画布的轻量概览并总结节点与素材结构",
+      "用蓝图搭建工作流并运行生成，完成后做视觉质检"
     ],
     "brandColor": "#2563EB",
     "composerIcon": "./assets/icon.png",

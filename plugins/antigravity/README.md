@@ -11,6 +11,8 @@ agy plugin install ./plugins/antigravity
 
 安装后在 Antigravity 打开 **Plugins → Installed → MCP Servers**（Knowledge Work 布局请先在设置中切换为 Software Engineering），找到 `nuv-studio` 点击 **Authenticate** 完成浏览器授权；CLI 用户也可直接输入 `/mcp` 选中 `nuv-studio` 完成认证。
 
+> **权限说明**：服务端会在 OAuth 授权挑战自动声明完整 `canvas:read canvas:write canvas:run`（含读、写及 AI 生成/工作流运行）。若你此前使用旧版本登录导致令牌缺少 `canvas:run`，在 **MCP Servers** 中对 `nuv-studio` 重新点击一次 **Authenticate** 即可获得完整运行权限。
+
 ## 方式二：直接添加远程 MCP（支持 CIMD 自动发现）
 
 NUV 服务端已白名单 Antigravity 官方 CIMD（`https://antigravity.google/oauth/client-metadata.json`）与回调地址（`https://antigravity.google/oauth-callback`）：

@@ -9,10 +9,11 @@ const SCOPE = "canvas:read canvas:write canvas:run";
 const text = (zh, en) => ({ "zh-cn": zh, en });
 
 const GUIDANCE = [
-    "Tools named `mcp__nuv-studio__*` come from the NUV Studio plugin (NUV Studio 插件).",
+    "Tools named `mcp__nuv-studio__*` come from the NUV Studio MCP v2 plugin (NUV Studio 插件, 41 built-in tools).",
     "If no `mcp__nuv-studio__*` tool is available, tell the user to connect their NUV account on the NUV Studio plugin page in Plugins, and do not install local bridges or probe endpoints directly.",
-    "Always call `mcp__nuv-studio__canvas_list` -> `mcp__nuv-studio__canvas_select` -> `mcp__nuv-studio__canvas_get_state` before inspecting or editing a canvas. Never guess canvas IDs or auto-create a canvas when a target is missing.",
-    "Before running any paid generation or workflow, estimate credits first and wait for explicit user confirmation.",
+    "Call `mcp__nuv-studio__canvas_list` to find the target `canvasId`, then pass `canvasId` directly to `mcp__nuv-studio__canvas_get_state` (default lightweight overview) and all other tools without calling `canvas_select`. Never guess canvas IDs or auto-create a canvas when a target is missing.",
+    "Use `mcp__nuv-studio__canvas_build_workflow_blueprint` for common multi-node pipelines, `mcp__nuv-studio__canvas_wait_run` to wait for async workflows or creative-app tasks without polling, and `mcp__nuv-studio__canvas_inspect_media` to visually inspect outputs.",
+    "Use `mcp__nuv-studio__canvas_quote` or pass optional `maxCredits` when budget verification is needed before paid generation.",
 ].join(" ");
 
 const COPY = {

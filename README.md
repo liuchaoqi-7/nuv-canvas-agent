@@ -23,8 +23,16 @@ see the [NUV client connection guide](https://nuvhub.vip/agent/connect.md).
    for your client (see each client's README or the **连接 Agent** dialog in NUV).
 2. Start a fresh conversation once connected, then copy or open the focused
    read-only canvas prompt from **连接 Agent**.
-3. The Agent calls `canvas_list` -> `canvas_select` -> `canvas_get_state`,
-   summarizes the canvas, and waits for your next instruction.
+3. The Agent calls `canvas_list` -> `canvas_get_state({ "canvasId": "..." })`
+   directly (no `canvas_select` needed in MCP v2), summarizes the canvas, and
+   waits for your next instruction.
+
+MCP v2 exposes **41 built-in user tools** directly on `/mcp` with zero
+`OutputSchema` bloat, automatic `canvas:read canvas:write canvas:run` OAuth
+scope discovery, server-side `canvas_wait_run`, visual `canvas_inspect_media`,
+AI layer decomposition, Creative Center apps, Astra code video/pages, and
+3D/Sculta tools. Template studio operator tools (`studio_*`) are isolated on
+`/mcp/studio`.
 
 The legacy local bridge and its npm setup are retired.
 
