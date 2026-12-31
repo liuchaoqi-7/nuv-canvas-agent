@@ -19,3 +19,7 @@ NUV 服务端已白名单 Antigravity 官方 CIMD（`https://antigravity.google/
 
 1. 在 Antigravity App 打开 **Plugins → Installed → MCP Servers → + → + Custom**，填入目标站点地址（主站 `https://nuvhub.vip/mcp`，代理站或测试站填对应 `/mcp`），**OAuth client** 保持 **Automatic**，点击 **Add** 后点击 **Authenticate**。
 2. 或在 CLI 执行 `agy mcp add nuv-studio https://nuvhub.vip/mcp` 后通过 `/mcp` 登录。
+
+## 当前工具与恢复
+
+以站点 `tools/list` 和 `canvas_doctor` 为准。使用 [MCP v2 画布操作指南](skills/canvas/SKILL.md) 核对分页、风格导入、场景版本、商业校色和任务恢复。

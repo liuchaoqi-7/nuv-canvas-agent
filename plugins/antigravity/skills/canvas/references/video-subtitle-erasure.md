@@ -1,34 +1,31 @@
-# D1 视频字幕擦除：独立持久作业（schemaVersion 1）
+# 视频硬字幕擦除
 
-用于用户明确要求自动识别擦除视频字幕，或按指定矩形与时间范围擦除字幕。使用独立 `canvas_video_subtitle_erasure_*` 工具，不是普通视频生成、免费本地处理或旧 `videoTool` 执行。共享SKILL.md已链接本专项说明。本文说明代码契约；仓库main/root接线完成不代表目标站点已经部署、配置正价或通过验收，仍须按实际工具目录与availability判断。
+使用 `canvas_video_subtitle_erasure`，同一请求保持画布、来源、位置、范围、钱包、模型和请求键不变。
 
 ## 先确认目标、来源与账户
 
-1. 沿用当前用户授权的站点连接；尚无有效选择凭证时，先 `canvas_list`，再对真实目标 `canvas_select`。调用 `canvas_get_state` 读取当前可见视频节点及已上传原件的稳定 `mediaId`。没有上传原件时走既有上传/放置流程，不把浏览器 Blob、预览 URL 或本地路径当作云端原件。
-2. 确认下方六个专用工具真实可用。缺工具时停止并报告目标站点尚未提供该能力，不改用 `configure_video_tool`、`canvas_run_workflow` 或旧 `remove_subtitles_*` 配置试跑，不推断为插件损坏、权限不足或应重新安装。
+1. `canvas_list` 定位后读 `canvas_get_state`，取得当前可见视频节点与真实媒体 ID。
+2. 先查 `action="availability"`，确认此账号和来源允许的操作。不可用时不要改用普通视频编辑或自动重发。
 3. **本版只支持平台 `platform_direct + personal` 标准价钱包，且不支持组织定价身份。** 团队画布不等于企业钱包；有团队画布权限也不代表可用组织账户付款。当前用户选择企业钱包时，说明限制并停止付款流程，不能暗中传 `personal`。即使显式选 personal，服务端仍可能因组织定价身份或代理租户拒绝。
 4. 先恢复同一来源已有作业，再决定是否新建。`list` 最近20条不是全部历史；已知原 `requestId` 必须用 `get` 精确恢复。来源后来隐藏、masked、放入受保护封包或失去权限时停止读取，不复制、解包、换节点 ID 绕过当前权限。
 
 旧 V2 字幕节点、菜单标识和预分配 taskId 都不构成本域已受理任务。网页菜单分流到独立面板后仍需重新明确参数、请求报价与确认；不得迁移旧配置或自动扣费。
 
-## 六个工具与共同入参
+## 操作与请求
 
-**所有工具均传 `{ "selectionToken": "<当前画布凭证>", "input": {...} }`。** 不把 canvasId、requestId 平铺到顶层，不另传 idempotencyKey；本域业务身份是 `input.requestId`。凭证过期后重新选择同一画布，保持原 requestId 和业务参数，不保存或展示 selectionToken。
-
-| 工具 | input / 行为 | scope |
-|---|---|---|
-| `canvas_video_subtitle_erasure_availability` | `sourceNodeId, billingAccount, mode, subtitleModel`；只读可用性 | read |
-| `canvas_video_subtitle_erasure_quote` | 下方完整冻结参数；保存十分钟免费报价，不调用供应商、不扣款 | write + run |
-| `canvas_video_subtitle_erasure_create` | 原 `requestId, quoteId, inputHash, maximumCredits`，加 `schemaVersion:1, billingAccount:"personal"`；仅在用户明确确认后排队 | write + run |
-| `canvas_video_subtitle_erasure_get` | `{requestId}`；只读原账本，不投影、不调用供应商 | read |
-| `canvas_video_subtitle_erasure_list` | `{sourceNodeId}`；当前创建者在当前画布/可见来源最新20条 `{items,limit:20}` | read |
-| `canvas_video_subtitle_erasure_cancel` | `{requestId}`；只取消尚未持久提交供应商的作业 | write + run |
-
+| action | 参数与含义 |
+|---|---|
+| `availability` | `input` 带来源、模式和字幕模型，确认实际支持范围 |
+| `list` | 按需传 `input.sourceNodeId`，查看最近 20 项 |
+| `get` | 顶层原 `requestId` 或 `input.requestId`，获取指定任务 |
+| `run` | 原件身份、处理模式等放入 `input`，按授权预算提供顶层 `maxCredits`，服务端先估价 |
+| `cancel` | 对可取消任务使用原 `requestId`，按实际回执判断 |
 ### 可用性不是报价或授权
 
 ```json
 {
-  "selectionToken": "<本次选择凭证>",
+  "canvasId": "<当前画布ID>",
+  "action": "availability",
   "input": {
     "sourceNodeId": "<当前可见视频节点ID>",
     "billingAccount": "personal",
@@ -47,15 +44,16 @@
 
 MCP 的 billingAccount 枚举只接受 personal；不要用非法 organization 值探测 Schema。账户不支持时直接说明，最终资格以服务端判定为准。
 
-## 冻结参数与报价示例
+## 冻结参数与提交示例
 
-以下均为结构示意，尖括号须替换为真实读取值；坐标、时间、位置不能直接当作用户选择。生成一个稳定 UUID 用于同一次 Quote/Create/Get/Cancel，保留原输入。服务端冻结原件、哈希、文档基线与价格修订；调用方不提供 URL、COS key、供应商 TaskId、私有 walletId 或自算来源哈希。
+以下为参数结构。第一次发送前保存真实的请求 UUID，坐标和模式以实际需求为准。涉及费用时沿用用户授权预算。
 
 ### 自动识别
 
 ```json
 {
-  "selectionToken": "<本次选择凭证>",
+  "canvasId": "<当前画布ID>",
+  "action": "run",
   "input": {
     "schemaVersion": 1,
     "regionVersion": 1,
@@ -79,7 +77,7 @@ MCP 的 billingAccount 枚举只接受 personal；不要用非法 organization �
 
 ### 指定区域与时间
 
-在完整 Quote input 中将 mode 改为 region，移除 autoScope/autoAreas，并加入：
+区域模式在 `input` 中改为 `mode="region"`，移除自动范围，提供以下参数。
 
 ```json
 {
@@ -96,40 +94,15 @@ MCP 的 billingAccount 枚举只接受 personal；不要用非法 organization �
 
 这是用户明确选择源视频第1–4秒、指定矩形时的示意，不是默认范围。支持多组时间和每组多个矩形。时间为整数毫秒，`0 ≤ beginMs < endMs ≤ 完整原件时长`；不能省略时间或自动推断全片。指定区域的四个坐标都必须显式提供且在 `[0,1)`，0合法，1不合法，仍需 right>left、bottom>top。不要为通过校验静默缩小用户区域，先解释限制并确认合法范围。
 
-## 展示真实费用，再提交一次
+## 提交、查询与恢复
 
-Quote 返回 JobView：使用 `status=quoted`、`quoteReady=true`、未过期的 `quote`；它们仍不能替代 Create 的重新校验。
+`run` 集成报价与受理。不要把可用性检查当成付款授权。服务端报超预算时保留原参数和可见原因。超时或结果未知先 `get`，不能换请求键重复扣费。需要调整已冻结范围时属于新请求，按实际授权处理。
 
-必须向用户同时展示：明确的个人付款账户、冻结模式/模型/范围、完整源视频向上取整秒数 `quantity`、`unitCredits`、`quote.priceRevision`、**完整 `quote.maximumCredits`** 和 `quote.expiresAt`。
-
-- 本域是版本化平台零售价，不是腾讯官方供应商价。没有有效正价就停止，不填0、不用测试夹具价格。
-- `quantityUnit=source_started_second_v1`，数量为 `ceil(完整源durationMs/1000)`；**region也按完整源视频计价，不按选区时间打折**。总额由服务端按钱包规则向上取两位小数；不要自行重算后替换返回金额。
-- 报价冻结10分钟；首次供应商提交前仍检查到期。原键不自动续价。未提交且过期时先读取原状态，必要时取消原作业，再由用户明确发起新报价，不能把这条路径用于 unknown/已受理任务。
-- 只有用户明确批准该账户及完整费用上限后，调用 Create：
-
-```json
-{
-  "selectionToken": "<当前同一画布凭证>",
-  "input": {
-    "schemaVersion": 1,
-    "billingAccount": "personal",
-    "requestId": "<原报价requestId>",
-    "quoteId": "<原quote.id>",
-    "inputHash": "<原quote.inputHash>",
-    "maximumCredits": "<原quote.maximumCredits正价字符串>"
-  }
-}
-```
-
-Create 只入队；真正钱包预扣与 worker 首次 submitting Claim 在同一事务。Create 返回成功、预分配 nodeId、浏览器 journal 和进度都不是供应商受理或画布交付证明。
-
-## 读取状态与失败恢复
-
-服务端持久账本是事实来源；关闭网页、停止本地轮询、刷新和换设备不取消作业。Get/List 是只读，真实推进和交付由服务端 worker 完成，不要求网页在线。
+`list` 和 `get` 是状态读取，服务端负责交付。
 
 | status | 含义与下一步 |
 |---|---|
-| `quoted` | 免费冻结报价。仅符合 quoteReady/有效期/账户并获费用确认时 Create；取消以 canCancel 为准。 |
+| `quoted` | 已估价，尚未完成交付。先读取同一请求，不要推断已经生成。 |
 | `queued` | 服务端排队，不代表供应商已受理。继续 Get；只有 canCancel=true 且用户要求时取消。 |
 | `submitting` / `unknown` | 可能已提交。**只读原请求，不能取消、换键、再次付费提交或宣称退款。** |
 | `accepted` / `processing` | 后台查询原供应商任务；不新建请求。 |
@@ -140,10 +113,10 @@ Create 只入队；真正钱包预扣与 worker 首次 submitting Claim 在同�
 | `cancelled` | 原任务已按账本取消，不表示供应商已受理任务被撤回。新作业须另获用户意图和报价确认。 |
 | `review_required` | 保留原任务、证据和资金记录，停止自动收费重试，交管理员核验；当前没有公开人工恢复/延期工具，不编造或直改库。 |
 
-恢复决策：
+## 请求恢复
 
-- Quote 响应未知：先 Get 原 requestId；需要恢复免费 Quote 时只用相同 UUID 和完整原参数，不生成替代报价身份。
-- Create 响应未知：只 Get/List。仅当精确 Get 仍明确 quoted、原报价有效且用户确认重试时，才可用完全相同确认重放；不能盲目重发。submitting/unknown/review_required 不进入这个分支。
+- MCP 的 `run` 会自动估价并按授权提交，不能用来获取免费报价。响应未知先用 `get` 查询原 `requestId`，再按需要用 `list` 核对。
+- 只有查到明确的 `quoted`、原报价仍有效且已有授权覆盖时，才沿原 ID、原参数和费用上限恢复。`submitting`、`unknown`、`review_required` 均先查询进度，不能作为未受理依据。
 - List没有该项、404、超时、5xx、读取权限变化都不能证明未受理；核对站点/画布/账号及原 requestId，保留已确认请求身份，不能清掉后换键付款。
 - Cancel 只适用于 quoted/queued 且尚无首次持久 submitting；读取的 canCancel 可能随后变化，以取消响应和精确 Get 为准。取消结果未知仍读取同请求，不声称供应商撤回。
 - 原件传输失败不是原件损坏或供应商未受理。SDK SessionId有限去重期不是本域永久账本替代；Agent不手动 ProcessMedia 重试或改供应商 TaskId。
@@ -159,4 +132,4 @@ Create 只入队；真正钱包预扣与 worker 首次 submitting Claim 在同�
 - 管理员正价追加HTTP入口已接，但价格管理网页尚未交付；没有改价MCP工具。本教程不授权配置价格或开启供应商，报价不可用时展示准确原因。
 - 完整解码不是视觉OCR验收；自动判定“全部字幕已消失”尚未实现。镜像、实际供应商/COS、资金和跨设备恢复的运行验收仍待授权，不能用文档/测试文件存在替代结果。
 
-需要运营核对时，只报告原requestId、公开状态/错误码、报价修订、金额及已公开的输出ID等必要信息；不附selectionToken、供应商凭据、签名URL或私有响应。保留原身份，不为获得新结果重复发起付费任务。
+运营排查保留请求 ID、当前状态和可公开的原因，不披露内部实现或账号凭据。

@@ -13,16 +13,16 @@
 ## 报价、创建与恢复
 
 1. 读取现有视频稳定 `mediaId`、当前节点/结果、权限及可用视觉模型路线。
-2. 调用 `canvas_quote_storyboard_analysis`，沿用现有输入，在顶层 `input.analysisRecipe` 显式添加：
+2. 先调用 `canvas_storyboard(action="limits")`。需要节拍分析时为即将提交的 `input.analysisRecipe` 准备以下选项。
 
    ```json
    {"schemaVersion":4,"visual":"pts-frames-v1","sound":"librosa-onset-beat-v1"}
    ```
 
    如选择动态分析，可加 `"motion":"farneback-sparse-v1"`。`runtimeManifestSha256` 报价时可省略；不得传 `modelManifestSha256`、路径或自己编造运行 hash。
-3. 服务端核对预置运行时并回填完整 recipe。缺依赖明确不可用，不安装、下载、降级或把失败当作“无节拍”。向用户展示完整积分上限并取得确认。
-4. 沿标准分镜流程建立并重读确认唯一结果节点；`canvas_parse_video_storyboard` 使用同一来源/范围/计划、原 requestId 与**整个报价返回的 analysisRecipe**，包括 `runtimeManifestSha256`。不要根据点击时页面当前选项重新组装。
-5. 用原 taskId 查询到真实终态、`projectionPending=false`，再重读画布。响应未知仍沿原请求恢复，不重建或追加分析。后续 estimate/analyze 只消费已冻结证据，不接受更换 recipe。
+3. 先核对原片、唯一结果节点、分析范围和用户授权预算。
+4. 只提交一次 `canvas_storyboard(action="parse")`，在顶层用十进制字符串传 `maxCredits`。服务端检查运行时、核算上限并补齐清单。缺依赖时如实报告。`parse` 会受理任务，不能以获取报价为由预跑一次。
+5. 未知结果先用 `action="get"` 和原 `taskId` 查询。真实终态且 `projectionPending=false` 后重读画布。恢复保持原请求。后续 `analyze` 只消费已冻结的证据。
 
 ## 如何解释结果
 

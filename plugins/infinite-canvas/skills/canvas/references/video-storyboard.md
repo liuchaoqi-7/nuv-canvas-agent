@@ -1,10 +1,10 @@
 # 视频分镜解析：显式 recipe 与人工修订证据
 
-用于当前 `canvas_*storyboard*` 服务工具。本文描述已写源码合同，不代表部署已经安装ASR/学习切镜运行环境；以实际报价、执行状态和证据为准。只使用目录公开模型和画布真实mediaId/nodeId/taskId；不依赖网页保持在线，不把资源预览、模型推断或光流数值当成已证实的声音/运镜事实。
+使用 `canvas_storyboard`。顶层传 `canvasId`、`action` 和按阶段需要的 `taskId`、`requestId`、`maxCredits`，业务参数放入 `input`。先读取 `action="limits"`。模型、分析维度和原件以当前站点可用能力为准。
 
-## 新任务：先冻结意图，再报价与创建
+## 先冻结来源、意图和分析范围
 
-1. `canvas_get_state` 取得真实来源视频；`canvas_storyboard_prepare` 读取授权原件完整媒体引用。按编辑工具契约先建唯一video_storyboard结果节点，冻结source与稳定 `taskId=requestId`，重读确认。
+1. 用 `canvas_get_state` 定位来源视频。调 `canvas_storyboard(action="prepare")`，传 `input={mediaId,plan?}`。用 `canvas_apply_ops` 创建唯一 `video_storyboard` 结果节点，把 `prepare` 的完整媒体回执放入 `storyboard.source.media`，同时传 `storyboard.source.nodeId` 和适用的 `resultId`。保持计划一致，绑定 `taskId=requestId` 并重读核对。
 2. 新 v2 plan 选择选区与 `dimensions`。Recipe是**请求input顶层**字段，不写 `node.plan`、共享snapshot或 `analysis`：
 
    ```json
@@ -20,13 +20,13 @@
    - sound可省略；只有audio维度为true才可传 `silence-v1`。
    - 省略整个recipe是原三帧标准分析；不能因当前网页默认增强而升级旧请求。
    - 原生video recipe尚不支持；不能自行编造。需要本地时间戳ASR时，必须新显式 `analysisRecipe={schemaVersion:2,visual:"pts-frames-v1",sound:"faster-whisper-local-v1"}`，audio维度为true，motion仍可选；不能把v1低电平当转写。
-   - ASR报价可省 `modelManifestSha256`，服务从已部署完整本地模型manifest核验回填；创建必须原样回传。缺配置/模型/依赖明确不可用，不自动下载、不回退低电平。
-   - 独立顶层可选 `detectorRecipe={schemaVersion:1,engine:"transnetv2-fb81b49-cpu-tf2171-v1"}` 选择预置学习切镜；报价补完整 `modelManifestSha256`，创建原样回传。省略保持旧检测器，不自动启用；不接受客户端本地路径。
-   - 不向Estimate/Analyze添加recipe或manifest。改变任一recipe需要用户明确的新v2任务。
-3. `canvas_quote_storyboard_analysis` 的 `input` 传同一plan与可选 `analysisRecipe` / `detectorRecipe`，有AI分析时选明确的多图文字视觉模型/固定路线/账户。说明完整 `maximumCredits`，取得用户确认。
-4. 用同一 `requestId` 调 `canvas_parse_video_storyboard`：顶层recipe使用 `quote.analysisRecipe` / `quote.detectorRecipe`（含完整冻结hash）；analysis.schemaVersion仍为1，包含原模型/路线/账户/quoteKey/confirmedMaxCredits。若计划被规范化，先按既有流程保存并确认quote.plan再提交。改变plan/recipe需重新报价，不能确认一套再提交另一套。
-5. 仅片段/原声提取时省略analysis，不调用AI。`canvas_create_storyboard`是免费检测/提取入口，不接受付费analysis；涉及画面/动态分析的v2计划不能绕过报价走免费入口。
-6. 用 `canvas_get_storyboard` 查询**原taskId**。响应未知复用原请求与全部参数；不换键启动替代任务，不同时调用Analyze来“补一遍”。
+   - ASR 可省 `modelManifestSha256`。服务核验已部署的本地模型并补齐清单。缺配置、模型或依赖时如实说明，不自动下载或降级。
+   - 独立的 `input.detectorRecipe={schemaVersion:1,engine:"transnetv2-fb81b49-cpu-tf2171-v1"}` 可选择预置学习切镜。服务核验并补齐清单。省略沿用原检测器，不传本地路径。
+   - 更换配方只适用于用户要求的新 v2 任务。
+3. 先用 `action="limits"` 查限制。`action="parse"` 一次完成估费和提交，不能用来试报价。传 `input={requestId,targetNodeId,source:{nodeId,resultId?,mediaId},plan}`，这里的来源使用 `mediaId`。需要 AI 分析时再传 `input.analysis={logicalModelId,modelRoute,billingAccount}` 和顶层十进制字符串 `maxCredits`，超出预算时停止。仅提取片段或原声时省略分析。 `logicalModelId` 使用 `canvas_list_models` 返回的 `selector` 中 `logical-<类型>::` 后的真实 ID。要求 `model` 的工具仍使用完整选择器。
+4. `analysisRecipe` 和 `detectorRecipe` 属于 `input`，不能改写成结果节点或 `analysis` 内部字段。只使用来源支持的选择，保留不同历史协议身份。
+5. `action="get"` 带原 `taskId` 查询，`list` 列出画布任务。未知结果先查原请求。仅按已明确的可重试状态使用 `retry`。重新创作分支用 `fork`，不要复用旧任务来改变意图。
+6. `build_workflow` 建草稿，`list_workflows` 查工作流，`run_workflow` 按授权范围运行。创建分析、分析新版本、建图和运行分别用各自的稳定请求键。
 
 新recipe按一镜头一批、每批最多12张图估价，可能比原五镜头一批费用更高；必须以实际quote为准，不能把增强当免费AI调用。帧/信号、本地ASR及本地学习检测没有新增付费供应商链，但仍需要对应部署依赖，不能由源码存在推断可用。
 
@@ -45,15 +45,15 @@
 
 ### 改边界
 
-- 读取当前完整修订，提交 `canvas_revise_storyboard` 的 `requestId / expectedRevisionId / 完整shots`。不提交recipe、analysisEvidence或内部revisionHash。
+- 读取当前完整修订，提交 `canvas_storyboard(action="revise")` 的 `requestId / expectedRevisionId / 完整shots`。不提交recipe、analysisEvidence或内部revisionHash。
 - 新recipe任务的改变边界/新shot会从原件重新取首帧、4—12张样本及已选光流；如plan选择片段则重新提取片段。不变镜头只复用已校验父证据；选区没变可复用声音测量。ASR按真实词时间重新裁剪，只保留完整落入新镜头的词，跨界词省略并标clipped，保留sourceSegmentIndex；不复制整句到两边。
 - C4检测证据在新revision标 `inherited_detection`，保留原detectionRevisionId、cuts和概率。人工修改不是重新学习检测；frames_only提取不覆盖原模型证据，未知/过期证据拒绝错配。
 - 旧修订、旧分析批次、旧产物不覆盖。原文字会保留但标记待复核/待分析，不表示已针对新边界重新生成提示词。
-- 需要重新分析时，读取新修订，调用 `canvas_estimate_storyboard`，向用户确认新报价，再用新的明确分析requestId调用 `canvas_analyze_storyboard`。已受理请求不换键重收；旧quoteKey不适用于新修订。
+- 需要重新分析时读取新修订，在已授权费用内使用 `action="analyze"`，新的请求带原任务、准确修订、分析选项和可选预算。不要覆盖原分析。
 
 ### 选帧
 
-- `canvas_select_storyboard_frame` 传原请求ID、当前expectedRevisionId、shotId与选区局部timeUs。
+- `canvas_storyboard(action="select_frame")` 指定原 `taskId`，`input` 带当前 `expectedRevisionId`、`shotId`、选区局部 `timeUs` 和这次选帧独立的 `requestId`。仅重试时复用该键。
 - 选择的是镜头区间内、请求时间之后或相等的第一张真实PTS帧；找不到则拒绝。
 - **只改展示代表帧，不替换真实首帧/evidenceFrames/光流样本。** 不等于首尾帧工作流，也不会因为代表帧变化自动付费。
 
@@ -66,15 +66,15 @@
 
 ## 不可修改的后续分析合同
 
-Estimate / Analyze不接受新的analysisRecipe、detectorRecipe、analysisEvidence或detectorEvidence；MCP schema会拒绝这些字段。改变recipe必须是用户明确创建的新v2任务，而不是给已有任务切换算法。原已受理无recipe任务维持旧三帧/原提示语/批次和账本身份。
+`analyze` 沿用已冻结的配方和证据，不再传 `analysisRecipe`、`detectorRecipe`、`analysisEvidence` 或 `detectorEvidence`。旧任务保留受理时的算法、提示词和费用。
 
 C4任务缺检测manifest不能借其他修订补齐。部署脚本缺失、解码失败、授权或精确画布绑定失败都要如实报告。源码存在、工具返回任务ID或测试文件已编写，不等于运行成功、媒体验收或已经上线。
 
 ## C6 显式用户确认参考组（服务协议 v1）
 
-仅在用户要创建一致性参考草稿时：先 `canvas_prepare_storyboard_consistency`，input 传当前 `nodeId/expectedRevisionId/shotIds`（1—10镜头）。返回当前修订全部**真实首帧**的 references、evidenceHash；这不是模型聚类或身份识别结果，不得声称识别到“同一个人”。
+仅在用户要创建一致性参考草稿时：先 `canvas_storyboard(action="consistency")`，input 传当前 `nodeId/expectedRevisionId/shotIds`（1—10镜头）。返回当前修订全部**真实首帧**的 references、evidenceHash；这不是模型聚类或身份识别结果，不得声称识别到“同一个人”。
 
-展示真实参考并取得用户对 appearance/scene 组的明确确认，再用现有 `canvas_build_storyboard_workflow`，保持原 requestId；`draft=true,mode=frames,audioMode=mute,includeComposition=false,videoConfig={}` 或显式合法视频配置，增加：
+展示真实参考并取得用户对 appearance/scene 组的明确确认，再用现有 `canvas_storyboard(action="build_workflow")`，为建图单独保存 `requestId`，仅重试时复用。`draft=true,mode=frames,audioMode=mute,includeComposition=false,videoConfig={}` 或显式合法视频配置，增加：
 
 ```json
 {
@@ -108,3 +108,5 @@ Build回执及可读的workflow列表可含consistency.recipe/evidence/inputs（
 网页独立journal先保存完整请求再build。恢复已知成功只使用原回执；结果未知时只以**原requestId及全部原字段**重放build，不重新prepare、换组、换修订或换键。组被删除/隐藏、列表无consistency不表示从未创建。新修订不能覆盖旧pending，新的分组需独立准备与确认。预览URL过期只重新解析稳定mediaId，不能换引用。
 
 本机journal不是云端跨设备恢复，Agent仍遵循现有服务幂等契约。网页缺root精确保存确认接线时不允许新准备/新建；这不是MCP权限故障，也不得以提高权限或运行生成绕过。仍未支持真尾帧、first_last_frame、人物身份结论或一致性成片质量承诺。
+
+专项说明见 [节奏](storyboard-rhythm.md)、[音频事件](storyboard-audio-events.md) 和 [首尾帧](storyboard-first-last-frames.md)。

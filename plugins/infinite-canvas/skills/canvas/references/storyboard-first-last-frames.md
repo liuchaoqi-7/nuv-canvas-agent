@@ -1,37 +1,20 @@
 # 分镜真实首尾帧 → 视频草稿
 
-仅在当前服务端公开 `canvas_prepare_storyboard_tail` 与 `canvas_build_storyboard_workflow` 的 `consistencyRecipe` v2 时使用。此指南不表示当前服务器已部署该能力；工具缺失时说明未接入，不用普通截帧或手工连图伪造证据。
+普通 MCP 通过 `canvas_storyboard` 处理任务。首尾帧准备需网页或已有可信来源证明。没有准备结果时在网页完成这一步，不能伪造尾帧或把普通一致性分组当作首尾帧凭据。
 
 ## 与原有模式的区别
 
-- 原 `canvas_prepare_storyboard_consistency` / `confirmed-reference-groups-v1`：用户手动确认外观或场景参考组，使用 `reference_images`，不证明人物身份。
+- `canvas_storyboard(action="consistency")` 只处理它公开的参考一致性流程。
 - 本模式：每个镜头只有两张真实边界图，使用 `first_last_frame`；与人工参考组互斥，不混入其他图片。
 - 代表帧、分析采样中的最后一张、视频播放器当前画面都不等于镜头尾帧。由服务端按真实 PTS 的半开区间选取原件帧序号；单帧镜头拒绝，不借相邻镜头的图。
 
 ## 步骤
 
-1. `canvas_get_state` 读取可编辑的 v2 分镜节点、当前不可变修订与镜头。只选其中 1–10 个唯一镜头；手工修改边界必须先保存到新修订。
-2. 为准备操作分配固定 UUID，保存完整输入，再调用：
-
-   ```json
-   {
-     "selectionToken": "当前画布凭证",
-     "input": {
-       "schemaVersion": 1,
-       "method": "shot-boundary-pts-v1",
-       "requestId": "准备操作的固定UUID",
-       "nodeId": "真实分镜节点ID",
-       "expectedRevisionId": "精确当前修订UUID",
-       "shotIds": ["真实镜头ID"]
-     }
-   }
-   ```
-
-   准备需要画布写权限，会导入真实图片并保存准备回执，但不创建画布节点、不调用 AI、不扣生成积分。断网/未知结果只能原键原参数重放，不创建替代请求。
-
-3. 读取 `preparationRequestId`、`evidenceHash`、完整 `evidence` 与 `limitations`。核对同一节点、修订、来源与镜头集合；每个镜头必须恰有 `first_frame` / `last_frame` 两项。原片展示时间为 `tailManifest.rangeStartUs + reference.timeUs`，不要再加 `originUs`。保留 `frameIndex` 与 `manifestSha256`，不改写或补造缺失字段。
+1. `canvas_get_state` 读取可编辑的分镜节点和当前修订。按用户需求选 1–10 个真实镜头，核对原件。
+2. 在网页准备首尾帧，保留原任务、镜头、帧、媒体和修订身份。
+3. 仅在已有可核对的准备结果时进入建图。缺少身份或镜头来源变更，应沿原任务重新核对。
 4. 展示真实两帧和限制，让用户明确确认再建草稿。`supportedVideoModes` 只是协议候选，不证明其账户存在可用路线；未查看图片、恢复旧记录或用户要求“先看看”都不等于确认。
-5. 用**另一枚固定 UUID**调用 `canvas_build_storyboard_workflow`。外层固定 `draft:true`、`mode:"frames"`、`audioMode:"mute"`、`includeComposition:false`，省略 `imageConfig`。`videoConfig:{}` 让服务选择账户可用首尾帧路线；显式配置则必须真实合法。增加：
+5. 用**另一枚固定 UUID**调用 `canvas_storyboard(action="build_workflow")`。业务字段放在 `input`，固定 `draft:true`、`mode:"frames"`、`audioMode:"mute"`、`includeComposition:false`，省略 `imageConfig`。`videoConfig:{}` 让服务选择账户可用首尾帧路线；显式配置则必须真实合法。增加：
 
    ```json
    {

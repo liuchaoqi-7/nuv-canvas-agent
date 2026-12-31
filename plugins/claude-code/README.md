@@ -13,3 +13,7 @@ claude mcp add --transport http --client-id nuv-claude-code-public --callback-po
 ```
 
 添加后进入 Claude Code 输入 `/mcp`，选中 `nuv-studio` 并按提示完成浏览器授权。测试站或代理站请将名称和地址替换为目标站点的 `/mcp` 地址。
+
+## 当前工具与恢复
+
+以站点 `tools/list` 和 `canvas_doctor` 为准。使用 [MCP v2 画布操作指南](skills/canvas/SKILL.md) 核对分页、风格导入、场景版本、商业校色和任务恢复。

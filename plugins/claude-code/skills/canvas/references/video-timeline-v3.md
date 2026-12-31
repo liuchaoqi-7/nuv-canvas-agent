@@ -6,10 +6,10 @@ V3 已有真实 plan/apply 和服务端渲染实现，不能继续笼统报告�
 
 ## 1. 读取 → 显式升级计划 → 确认 → 原子应用
 
-1. 选择画布并读取 `canvas_get_state`，取得可见 `video_composition` 的 schema、revision、轨道/片段 ID 和真实来源。工具为 `canvas_plan_video_timeline_edit` / `canvas_apply_video_timeline_edit`。
+1. 用 `canvas_get_state` 读取可见的 `video_composition`、真实来源、版本、轨道和片段 ID。预演与应用均调用 `canvas_video_timeline_edit`。
 2. 旧 V1/V2 必须先在 operations 中显式写 `{ "op": "upgrade_composition" }`；可在其后同批追加 V3 操作。它是 **timeline operation，不是 workflow intent**。不能直接改本地 schema 或把打开面板当成升级。
-3. plan 传 `{selectionToken,nodeId,operations}`，只读返回 `before`、`after`、`diff`、`expectedRevision`。展示 `diff.schemaVersionChanged` 及片段差异，由用户明确确认。plan 不保存、不渲染；计划成功不代表写开关已开放或原件已通过渲染校验。
-4. apply 传相同 operations，加 plan 的精确剪辑 `expectedRevision` 和一个稳定 UUID `idempotencyKey`。服务端冻结计划，经单次原子 `configure_video_composition` 提交 `upgradeToVersion:3`，提升 composition schema 到 3、外层画布到 18。不是外层画布 revision 的 CAS，也不是逐个操作落盘。
+3. `action="plan"` 传 `canvasId`、`nodeId` 和 `operations`，检查返回的 `before`、`after`、`diff` 与 `expectedRevision`。
+4. 按已授权的修改范围，用 `action="apply"` 原样传回相同操作和精确的 `expectedRevision`，同时带首次写入前保存的 `idempotencyKey`。发生冲突则重读相关轨道和片段。
 5. apply 成功后重读画布核对。返回的 `appliedRevision` 是原编辑版本；`replayed:true` 的 before/after 是原冻结计划，不代表后来的当前配置。无变化不写入新 revision。
 
 显式升级将旧片段的 `sourceDurationUs` 设为原 `durationUs`、`speedPermille` 设为 1000；不移动片段，不压缩间隙，不删除空轨，不改写轨道 name/magnetic。旧字段缺省值按既有有效语义显式化，不能把历史零音量/零不透明度改为 1000。不会自动降回 V1/V2。
@@ -64,14 +64,14 @@ V3 已有真实 plan/apply 和服务端渲染实现，不能继续笼统报告�
 ## 4. 原请求恢复与关闭开关
 
 - 网络超时/结果未知时，保留原 `idempotencyKey`、`expectedRevision` 和完整 operations。网页 journal 或 MCP 调用都沿原身份恢复，不能重新 plan 后换内容复用旧键，也不能换键重复提交已受理请求。
-- selectionToken 过期可重新选择画布续签，但请求业务身份不变。同键不同输入拒绝；明确版本冲突才重新读取、plan、确认并给新编辑新键。
+- 重连恢复保持同站点、同账号、同画布、同版本和同一批操作。明确冲突后重新读取再规划。
 - apply 和恢复仍检查当前真实访问权限。已完成的 action 或 Collab 已有回执恢复先于新的 V3 写门禁；新写拒绝不能用于否认已有回执。仅有本地 journal 或服务端 prepared 记录、不曾获 Collab 受理的写入仍按新写门禁处理，不可借恢复绕过关闭开关。
 - `SERVER_CANVAS_VIDEO_COMPOSITION_V3_WRITE_ENABLED` 默认关闭，App 和 Collab 各自显式配置；bootstrap 字段为 `videoCompositionV3WriteEnabled`。旧 V2 开关不替代它。关闭后新 V3 写入/新运行拒绝，已有回执、已受理原 run 和 renderer 收尾继续按原身份恢复，不重发生成。
 - 画布读取/模板/跨图复制保持外层 V18；ZIP 格式为 V16，导入端须具备对应读者。不要为了导入旧端而删除字段或降级版本号。
 
 ## 5. 应用不等于渲染
 
-只有用户另行明确确认成片，才调用 `canvas_run_video_composition`，保存原幂等键和返回的 runId，再用 `canvas_get_workflow_run` 查询。它不运行上游 AI、不需要 quoteToken、不扣生成积分；调用和可用性仍以实际目录及权限为准。未知结果恢复原请求/runId，不能把计划、编辑回执或历史视频当成本次合成完成。
+成片导出使用 `canvas_run_workflow(scopeKind="video_composition",nodeId=剪辑节点ID)`。用原 `runId` 调 `canvas_wait_run(kind="workflow")`，也可用 `canvas_control_run(action="get")` 查看真实交付。单纯应用剪辑不触发导出。
 
 V3 服务端 profile 为 `ffmpeg-h264-aac-v3`，实际处理源裁切、setpts/atempo、相邻画面 crossfade 和嵌入音轨同区间淡入淡出。V1/V2 renderer/profile 不变。网页显示真实已渲染结果，不用旧 1× 实时预览冒充 V3；配置变化后旧结果不代表当前草稿。
 

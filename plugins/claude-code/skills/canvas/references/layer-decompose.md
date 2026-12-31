@@ -1,6 +1,6 @@
 # AI 图层拆分（`canvas_decompose_image_layers`）
 
-将画布图片拆分为多层带 Alpha 透明通道的 PNG，并自动在画布创建图层节点与分组排版。
+将画布图片拆分为独立图层并自动分组排版。前景为带透明通道的 PNG，背景也可为 JPEG。以所选路线的返回格式和计费模式为准。
 
 ## 计费模式与模型选择
 
@@ -14,6 +14,7 @@
 ```json
 {
   "canvasId": "<画布ID>",
+  "idempotencyKey": "<首次请求时生成并保存的UUID>",
   "sourceNodeId": "<源图片节点ID>",
   "size": "AUTO",
   "maxImages": 4,
@@ -23,4 +24,4 @@
 ```
 
 - `sourceMediaId` 可省略，服务端自动提取源节点当前选中的活跃原图（要求源图 `>=512px` 且 `<=30MB`）。
-- 可选传 `maxCredits` 限制最大积分；拆出的独立透明 PNG 图层可直接连入视频生成、打光重绘或 3D 视差合成。
+- 可选传 `maxCredits` 限制最大积分。拆出的图层可连入视频生成、打光重绘或 3D 视差合成。

@@ -38,3 +38,7 @@ WorkBuddy 实时扫描 `~/.workbuddy/skills/`，复制后在对话中即可直�
 ## 方式二（可选）：打包为 WorkBuddy 开放平台云端连接器
 
 若后续需要在 WorkBuddy 官方市场供其他用户搜索安装，本目录同时保留了 `open.workbuddy.cn/docs/connector` 规范所需的 `connector-meta.json`、`mcp.json` 与 `icon.png`（NUV 服务端已同步放行 `*.workbuddy.cn`、`*.codebuddy.cn`、`*.workbuddy.ai`、`copilot.tencent.com`、`staging-codebuddy.tencent.com` 云端回调域）。
+
+## 当前工具与恢复
+
+以站点 `tools/list` 和 `canvas_doctor` 为准。使用 [MCP v2 画布操作指南](skills/nuv-canvas/SKILL.md) 核对分页、风格导入、场景版本、商业校色和任务恢复。WorkBuddy 单次连接超时较短时，`canvas_wait_run` 可设 `timeoutSeconds=20`，到期后按原任务继续。

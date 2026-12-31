@@ -11,13 +11,13 @@
 
 ## 正确调用
 
-沿既有 `canvas_quote_storyboard_analysis` → 确认费用 → `canvas_parse_video_storyboard` → 原 taskId 查询流程。要求新 `plan.schemaVersion=2`、`dimensions.audio=true`，且选择视觉或动态分析。在 quote 顶层 `input.analysisRecipe` 传：
+使用 `canvas_storyboard(action="parse")`。保留来源、计划与 `input.analysisRecipe`，确保开启对应音频维度。按授权范围传顶层 `maxCredits`，用原 `taskId` 和 `action="get"` 查看证据。
 
 ```json
 {"schemaVersion":5,"visual":"pts-frames-v1","sound":"yamnet-local-events-v1"}
 ```
 
-需要动态且对应维度已选时，可加 `motion:"farneback-sparse-v1"`。Quote 回填并冻结 **modelManifestSha256 + runtimeManifestSha256** 两项；Create/Parse 必须使用完整回包，不能手工补 hash、换运行时或复用另一报价。缺依赖拒绝，原请求未知只按原 requestId 和完整输入恢复。后续 estimate/analyze 不接收新的 recipe。
+需要动态且已选择对应维度时，可加 `motion:"farneback-sparse-v1"`。按授权预算提交一次 `parse`，顶层提供 `maxCredits`。服务端在受理前核对并冻结 `modelManifestSha256` 与 `runtimeManifestSha256`，不能手工补摘要或切换运行时。缺依赖会拒绝，响应未知先查原 `taskId`，恢复只用原 `requestId` 和完整输入。后续 `analyze` 不接收新配方。
 
 本地分类不调用付费供应商，同任务视觉/动态 AI 仍按完整报价确认；不能因本地分析免费就省略整次费用确认。旧 v1–v4 的任务、证据与批次不升级。
 

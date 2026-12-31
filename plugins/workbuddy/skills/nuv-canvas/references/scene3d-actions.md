@@ -49,21 +49,21 @@
 
 ## 4. 读取 → 显式原子编辑 → 重读
 
-1. `canvas_list` / `canvas_select` 选择用户指定画布，然后 `canvas_get_state` 确认可见、可编辑的片场节点。
-2. `canvas_scene3d_source({selectionToken,input:{sceneNodeId}})` 取得完整权威 scene、`sourceContentHash` 和 `stateVector`。这是保存基线，不是浏览器本地草稿。
+1. 从 `canvas_list` 确定 `canvasId`。用 `canvas_get_state` 查目标，再用 `canvas_scene3d(action="availability")` 检查实际能力。
+2. 调用 `canvas_scene3d(action="get", canvasId, sceneNodeId)`，记录当前 `sceneRevision`、演员、道具、路径和时间轴。
 3. 检查实际角色 source、预设、手工关节、群众关系、时间轴、路径和已有 clips。确认用户要新增/修改/删除哪条动作。
-4. 用既有 `canvas_scene3d_edit` 提交 `put_actor_action` / `remove_actor_action`。一次至多 160 项，仍受 1MiB 参数与最终 scene 容量限制；同批相关修改原子保存。
-5. 成功后再次调用 `canvas_scene3d_source`（必要时 `canvas_get_state`），核对版本、动作 ID、全部参数、原角色姿势和来源媒体仍保留。回执或普通 ACK 不能替代精确保存确认。
+4. 用 `canvas_scene3d(action="edit")` 在一批里提交 `put_actor_action` 或 `remove_actor_action`，保留同一请求的 `idempotencyKey` 和 `expectedSceneRevision`。
+5. 成功后用 `canvas_scene3d(action="get")` 重读，核对动作、对象、轨迹和时间轴，保存新的短版本。
 
 下面仅展示参数形状；所有占位符须换成真实读取值。示例要求 `hero` 是已有标准中性站姿人偶、无手工关节且已停稳，时间轴不少于 7000ms；不要直接覆盖用户已有动作 ID。
 
 ```json
 {
-  "selectionToken": "已选择画布的令牌",
+  "canvasId": "<目标画布ID>",
+  "action": "edit",
   "idempotencyKey": "本次编辑的稳定UUID",
   "sceneNodeId": "真实片场节点ID",
-  "expectedContentHash": "source返回的sourceContentHash",
-  "expectedStateVector": "source返回的完整stateVector",
+  "expectedSceneRevision": "<刚读取的sceneRevision>",
   "edits": [
     {
       "type": "put_actor_action",
@@ -99,9 +99,9 @@
 
 - `put_actor_action` 是**完整 value 替换**。修改单个参数也需从刚读取的 clip 构造完整 value，保留其余参数及 ID。
 - 左手使用 `hand:"left"`；停用用相同 ID 完整提交 `enabled:false`；删除为 `{ "type":"remove_actor_action", "id":"真实动作ID" }`，不能附带 value。
-- 操作负责显式写入动作 V2 wrapper，不要对旧片场直接改整图 JSON。V1 片场若确需升级，先征得用户同意，再沿既有 `canvas_scene3d_upgrade_source` / `canvas_scene3d_upgrade` 的备份和并发保护流程。
+- 动作写入使用 V2 结构。V1 片场的升级另用 `canvas_scene3d(action="upgrade")`，仅在用户要求升级时执行并重新读取片场。
 - 时间轴不足且用户同意延长时，可同批提交 `{type:"set_timeline",value:{durationMs:10000,fps:30}}` 等真实合法设置；保留用户原有 fps，不能默默缩短动作、清掉路径或更换预设。
-- 已知并发冲突：重读新基线、重新确认修改意图，再建新的编辑请求。**响应未知：只原键、原参数重放**，不得更新基线后沿旧键变参或换键重复提交。
+- 如果场景已变化，重读后只合并用户仍需的改动。通信中断时原键带全部原参数查询恢复，不能用新版本掩盖原提交结果。
 
 网页对应入口为导演台角色的既有姿态页签 →「时间轴动作」。新增/编辑先保留草稿，只有「应用动作」提交；错误或并发失败不应丢掉草稿。只读入口仅查看。这个入口没有新增独立主题，也不改变原静态姿势控件语义。
 
@@ -109,31 +109,20 @@
 
 ### 先冻结真实修订
 
-动作保存后重读 source，用 `canvas_scene3d_create_shot_revision`，外层 `selectionToken`，`input` 提供：
+重读 `canvas_scene3d(action="get")`，使用 `canvas_scene3d_shots(action="create_revision")`。下列参数与 `canvasId` 和 `action` 同级。
 
 - `requestId`：本次冻结的稳定 UUID；`shotId`：明确镜头 ID（新镜头分配一次、重试复用）。
-- `sceneNodeId`、`expectedContentHash=sourceContentHash`、`expectedStateVector=stateVector`。
+- `sceneNodeId` 与 `expectedSceneRevision` 来自同次读取。
 - 追加已有镜头须带读取所得 `expectedPreviousRevisionId`。
 - `shot:{schemaVersion:1,name,cameraId,timeMs}`，机位须真实存在。
 
-`shot.timeMs` 是镜头记录的时间，不会把整段动作采样成单帧静态姿势。修订保留整份 scene、原始动作时序和既有媒体引用；随后改 live scene 不会改写这份修订。用 `canvas_scene3d_get_shot_revision` 读回准确 `shotId/revisionId`，确认动作没有消失。媒体冻结沿既有稳定媒体与权限校验，不从预览 URL 或临时本地缓存冒充原件。
+`shot.timeMs` 是镜头记录的时间。修订保留整份场景、动作时序和构图，使用 `canvas_scene3d_shots(action="get_revision")` 查询冻结结果。
 
 ### 新预演在浏览器导出
 
 - 引导用户在网页片场的预演面板确认镜头、范围和输出，再执行逐帧导出并发送到画布。浏览器按固定时间渲染、编码和封装，格式以实际编码能力为准；不承诺固定 MP4，不把普通实时预览当作已导出成片。
 - 导出冻结场景、媒体、帧率、范围和交付身份；关闭工具面板可继续，真正关闭画布或网页会停止本地编码。上传或确认失败沿原输出恢复，不重建目标、不换键重复交付。
-- MCP 没有代替浏览器执行新导出的工具。`canvas_scene3d_create_preview_video` 即使仍在工具列表中，也只用于重放已受理的原后台请求；新请求会返回 `scene3d_browser_export_required`。不能分配新 requestId、打开旧服务器准入开关或回退后台渲染。
+- MCP 不代替浏览器编码或启动新的后台白模渲染任务。
 - 预演不调用 AI、不扣积分；不顺带执行镜头 AI 生成或收费报价。只有核对已交付的真实媒体后才能称为完成，不把创建镜头修订称为拍摄或导出。
 
-### 恢复历史 B1 后台任务
-
-- 仍使用外层 `{selectionToken,input:{...}}`。`canvas_scene3d_get_preview_video` / `canvas_scene3d_cancel_preview_video` 的 input 为原 `{requestId}`，`canvas_scene3d_list_preview_videos` 为 `{sceneNodeId}`，只处理当前账号有权访问的历史任务。
-- 需要重放 `canvas_scene3d_create_preview_video` 时，必须已有已受理任务，并携带原 requestId 与完整原参数；不按当前场景、默认值或新镜头修订重构输入。刷新、断线或未知回执先查询原任务，不分配替代请求。
-- 旧 `schemaVersion=1 / rendererProfile=scene3d-preview-video-v1` 的 segments、输出、位置和渲染器摘要保持原语义。旧后台执行不依赖网页在线，但不能据此承诺新浏览器导出可在关闭网页后继续。
-- `status:succeeded` 只表示渲染完成，`deliveryStatus:delivered` 才表示画布交付；还需核对真实输出媒体。取消后继续读原任务终态，不宣称 worker 已撤回，也不删已有产物。
-
-## 6. 部署与验收边界
-
-- 插件更新不会部署浏览器导出或开放 V2/V18 写入；先核对目标站点实际能力。历史任务的 `rendererDigest` 固定原 bundle、资源与运行时，不能换 bundle 重解释，也不能仅凭 profile 名推断动作支持。
-- 浏览器导出与历史后台恢复分别验收；检查真实成片、首中末帧、坐下脚底接触与上身手势、镜头一致和媒体交付。未执行的 WebGL、编码或业务验证如实标注，不把文档或 Schema 核对当作已验收。
-- 无对白、无音轨、无口型、自定义 GLB 绑定与起立动作等边界保持，不得称“所有动画已验收”。
+历史服务端预演只能在原网页按既有身份查询、恢复和交付。不要用实拍化生成代替免费白模导出。

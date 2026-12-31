@@ -24,19 +24,20 @@ see the [NUV client connection guide](https://nuvhub.vip/agent/connect.md).
 2. Start a fresh conversation once connected, then copy or open the focused
    read-only canvas prompt from **连接 Agent**.
 3. The Agent calls `canvas_list` -> `canvas_get_state({ "canvasId": "..." })`
-   directly (no `canvas_select` needed in MCP v2), summarizes the canvas, and
+   directly, summarizes the canvas, and
    waits for your next instruction.
 
-MCP v2 exposes **41 built-in user tools** directly on `/mcp` with zero
-`OutputSchema` bloat, automatic `canvas:read canvas:write canvas:run` OAuth
-scope discovery, server-side `canvas_wait_run`, visual `canvas_inspect_media`,
-AI layer decomposition, Creative Center apps, Astra code video/pages, and
-3D/Sculta tools. Template studio operator tools (`studio_*`) are isolated on
-`/mcp/studio`.
-
-The legacy local bridge and its npm setup are retired.
+With all user features configured, MCP v2 exposes **43 tools** on `/mcp`.
+Check the connected site's `tools/list` and `canvas_doctor`. Version 0.7.0
+adds guidance for style imports, color grading, scene revisions and paginated
+reads. Use the original request ID when resuming a task. Template operations
+use `/mcp/studio` and Blender uses its own compatibility surface.
 
 ## Releases and Security
 
 See [CHANGELOG.md](CHANGELOG.md) for release notes and [SECURITY.md](SECURITY.md)
 for private vulnerability reporting. Released under [AGPL-3.0](LICENSE).
+
+## Checking the distribution
+
+Run `node scripts/check-plugin.mjs` before publishing. To compare the examples and tool names with a fully configured V2 server, pass two JSON objects keyed by tool name and operation name, respectively. Use `node scripts/check-plugin.mjs tools.json operations.json`. The check runs offline and needs no account credentials.

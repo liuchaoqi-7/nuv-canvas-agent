@@ -1,15 +1,15 @@
 # 视频剪辑时间线：只读计划与原子应用
 
-这两个工具只编辑已有 `video_composition` 配置，**不渲染、不启动上游生成、不收费**。无需打开网页。不能把编辑回执当作成片完成。
+`canvas_video_timeline_edit` 的 `plan` 和 `apply` 都只处理已有 `video_composition` 配置，不渲染、不启动上游生成、不收费。计划和编辑回执均不能作为成片完成的依据。
 
 ## 调用顺序
 
 1. 选择画布，读取 `canvas_get_state`，取得可见剪辑节点、当前轨道/片段 ID、来源及连线。
-2. 调用 `canvas_plan_video_timeline_edit({selectionToken,nodeId,operations})`。返回权威 `before`、预期 `after`、按稳定 ID 汇总的 `diff` 和剪辑 `expectedRevision`。计划不创建持久请求，也不改变配置。
-3. 向用户展示差异，明确确认后调用 `canvas_apply_video_timeline_edit({selectionToken,nodeId,operations,expectedRevision,idempotencyKey})`。保留计划的完整 operations；`expectedRevision` 不是外层画布 revision。
+2. 调用 `canvas_video_timeline_edit(action="plan",canvasId,nodeId,operations)`，复核返回的变动和 `expectedRevision`。
+3. 按授权将相同参数、计划返回的 `expectedRevision` 和稳定 UUID `idempotencyKey` 传给 `canvas_video_timeline_edit(action="apply")`。
 4. 成功后重新读取画布核对。返回的 `appliedRevision` 是原编辑版本，`replayed=true` 的 before/after 是原冻结计划，并不覆盖或代表之后的用户编辑。`changed=false` 表示没有配置变化；不提交空 configure，不产生新剪辑 revision。
 
-网络结果未知时保留**同一个键和全部原参数**，可重新选择画布续签 selectionToken；不要按新时间线重新计算后用旧键提交。服务端持久保存冻结配置，Collab 使用原 configure 身份恢复，不重复裁切/分割或覆盖后来编辑。同键不同输入明确拒绝。明确的 revision 冲突需要重新 plan、确认并为新的编辑使用新键。变更可使用回执的 `editIdempotencyKey` 请求既有 `canvas_undo_edit`；无变化回执没有可撤销的配置写入。
+响应未知时保留原版本、原请求键和全部原参数，核对本次实际写入。确认版本冲突再按当前时间线重算。
 
 ## operations（按数组顺序执行，最终配置整批校验）
 
@@ -68,7 +68,7 @@ Root 仅需提供可选 `timelineEditContext:{canvasId,prepare:(signal:AbortSign
 
 应用前按站点/账号/画布/节点将原键、operations、expectedRevision 和计划写入 localforage IndexedDB，并读回确认；Web Locks 防止其他窗口替换未确认请求。读取已有 journal 后只自动恢复原请求一次；网络、超时、5xx、错误回执和幂等身份冲突保留原记录，再次恢复仍复用原键，不重新 prepare、不重算或渲染。仅服务端明确拒绝的请求允许用户清除后重新预览。真实账号/权限变化停止当前请求，但不删除恢复记录。
 
-网页 API 模块提供 `planVideoTimelineEdit(canvasId,nodeId,{operations},{expectedUserId,signal?})` 和 `applyVideoTimelineEdit(canvasId,nodeId,{operations,expectedRevision,idempotencyKey},{expectedUserId,signal?})`。HTTP 不接受 selectionToken/nodeId/grantId 正文字段；MCP 才使用 selectionToken 与 nodeId。
+网页日志恢复保留网页身份。远程 MCP 以当前站点公开的 `canvas_video_timeline_edit` 为准。
 
 ## V3 能力
 

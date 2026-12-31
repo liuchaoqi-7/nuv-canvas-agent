@@ -1,7 +1,7 @@
 {
   "name": "nuv-studio",
   "displayName": "NUV Studio",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Connect Google Antigravity to NUV Studio cloud canvases over remote OAuth MCP to inspect, edit, manage media, and run workflows.",
   "logo": "assets/icon.png",
   "author": {
